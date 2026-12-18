@@ -1,15 +1,19 @@
 /* Deal Estate — launch settings. Change these before an App Store build; nothing else needs editing.
    Loaded first by index.html, in both the website and the iOS app. */
 window.DE_CONFIG = {
+  // LAB BUILD: a test copy of the game for trying new cards. Keeps its rooms, saved games and Quick Play queue
+  // apart from the live game, so testers here are never matched with players on the live site.
+  lab: true,
+
   // Public web address of the game. Invite links shared from the iOS app point here,
   // so friends without the app can still join from Safari.
-  publicUrl: 'https://birch97.github.io/deal-estate/',
+  publicUrl: 'https://birch97.github.io/deal-estate-lab/',
   // App Store page, once the app is live. When set, text invites add it under the room code
   // so friends without the app can get it. Leave empty until then.
   appStoreUrl: '',
-  privacyUrl: 'https://birch97.github.io/deal-estate/privacy.html',
-  supportUrl: 'https://birch97.github.io/deal-estate/support.html',
-  termsUrl: 'https://birch97.github.io/deal-estate/terms.html',
+  privacyUrl: 'https://birch97.github.io/deal-estate-lab/privacy.html',
+  supportUrl: 'https://birch97.github.io/deal-estate-lab/support.html',
+  termsUrl: 'https://birch97.github.io/deal-estate-lab/terms.html',
 
   // Support inbox: shown on the support, privacy and terms pages, and where player and ad reports go.
   // Required for the App Store (guideline 1.2 needs a way to reach you and to report abuse).

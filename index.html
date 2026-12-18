@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b2230">
 <meta property="og:title" content="Deal Estate">
 <meta property="og:description" content="A 3D online property card game for 2 to 5 players. Join my room!">
-<title>Deal Estate</title>
+<title>Deal Estate Lab</title>
 <meta name="claude:search" content="Deal Estate is an online multiplayer property-trading card game for 2 to 5 players, played on an animated 3D table in a night-time city. Players bank money, collect colored property sets, charge rent, swipe and swap properties and counter with Nope cards; first to three complete sets wins. Friends join a room by code or link, or you can practice against bots.">
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -569,6 +569,10 @@ body:not(.ingame)>#toasts{top:auto!important;bottom:calc(var(--sab,0px) + var(--
 </script>
 <!-- Bump ?v= on every release so browsers fetch the new game files instead of a cached copy. -->
 <script src="config.js?v=20261218lab"></script>
+<script>
+// Lab build marker: a small corner tag so testers know they are on the test copy.
+document.addEventListener('DOMContentLoaded', () => { if (!(window.DE_CONFIG || {}).lab) return; const t = document.createElement('div'); t.textContent = 'LAB \u00b7 test cards'; t.style.cssText = 'position:fixed;left:50%;bottom:calc(4px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;pointer-events:none;font:700 10px/1 system-ui,sans-serif;letter-spacing:.08em;color:#1b1b1b;background:#f4c860;padding:3px 8px;border-radius:9px;opacity:.85'; document.body.appendChild(t); });
+</script>
 <script src="ads.js?v=20261218lab"></script>
 <script src="net-relay.js?v=20261218lab"></script>
 <script src="net-cloud.js?v=20261218lab"></script>

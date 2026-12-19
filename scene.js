@@ -245,6 +245,7 @@
         const a = window.AV.make(P.av | 0); a.root.scale.setScalar(0.01); scene.add(a.root);
         avs[i] = { key, a, s: 0.01 };
       }
+      if (window.LOADOUT) avs[i].a.wear(LOADOUT.fitOf(P.ac));
       const ang = seatAngle(i); const r = avs[i].a.root;
       r.position.copy(local(i, 0, AVR)).setY(-2.05); r.rotation.y = Math.atan2(-Math.cos(ang), -Math.sin(ang));
     });

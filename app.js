@@ -122,7 +122,7 @@
       let pi = S.p.findIndex(x => x.id === pid);
       if (pi < 0 && S.ph === 'lobby' && pr.name && !pr.st && !kicked.has(pid) && (!S.qp || S.qp.ids.includes(pid))) { if (DE.addPlayer(S, pid, cleanName(pr.name), pr.hue, 0, pr.av)) { pi = S.p.length - 1; changed = true; } }
       if (pi >= 0 && S.ph === 'lobby') { const P = S.p[pi]; const nm = cleanName(pr.name); if (P.n !== nm || P.hu !== (pr.hue | 0)) { P.n = nm; P.hu = pr.hue | 0; changed = true; } if (pr.av != null && (pr.av | 0) !== P.av && P.reqAv !== (pr.av | 0)) { P.reqAv = pr.av | 0; const a = DE.freeAvatar(S, pr.av, P); if (a !== P.av) { P.av = a; } changed = true; } }
-      if (pi >= 0 && S.ph === 'lobby' && pr.lo && typeof pr.lo === 'object') { const P = S.p[pi], dc = LOADOUT.clean('dice', pr.lo.dc), vs = LOADOUT.clean('victory', pr.lo.vs); if (P.dc !== dc || P.vs !== vs) { P.dc = dc; P.vs = vs; changed = true; } }
+      if (pi >= 0 && S.ph === 'lobby' && pr.lo && typeof pr.lo === 'object') { const P = S.p[pi], dc = LOADOUT.clean('dice', pr.lo.dc), vs = LOADOUT.clean('victory', pr.lo.vs), ac = LOADOUT.cleanAc(pr.lo.ac); if (P.dc !== dc || P.vs !== vs || String(P.ac) !== String(ac)) { P.dc = dc; P.vs = vs; P.ac = ac; changed = true; } }
       if (pi >= 0 && S.p[pi].away) { S.p[pi].away = 0; changed = true; }
       const acts = Array.isArray(pr.act) ? pr.act : [];
       for (const a of acts) {
@@ -1061,10 +1061,10 @@
       if (mode === 'host' || S.ph === 'lobby') commit(); else render();
     } else if (mode === 'client') setPres({ name: myName, hue: myHue, av: myAv, lo: myLo() });
   }
-  const myLo = () => { const w = LOADOUT.wire(); return { dc: w.dc, vs: w.vs }; };
-  function dressMe(P) { const w = LOADOUT.wire(); P.dc = w.dc; P.vs = w.vs; if (isHost()) S.tb = w.tb; }
+  const myLo = () => { const w = LOADOUT.wire(); return { dc: w.dc, vs: w.vs, ac: w.ac }; };
+  function dressMe(P) { const w = LOADOUT.wire(); P.dc = w.dc; P.vs = w.vs; P.ac = w.ac; if (isHost()) S.tb = w.tb; }
   // bots get a random look so practice games show off the cosmetics
-  function dressBot(P) { P.dc = LOADOUT.random('dice'); P.vs = LOADOUT.random('victory'); }
+  function dressBot(P) { P.dc = LOADOUT.random('dice'); P.vs = LOADOUT.random('victory'); P.ac = LOADOUT.ACC.map(k => Math.random() < .55 ? LOADOUT.random(k) : 'none'); }
   const sentInv = new Set();      // friends invited to the current room
   const APPLE_LOGO = '<svg viewBox="0 0 17 20" aria-hidden="true"><path d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9C3.6 4.8 1.9 5.8 1 7.4c-1.9 3.3-.5 8.1 1.3 10.8.9 1.3 2 2.7 3.4 2.7 1.3-.1 1.9-.9 3.5-.9s2.1.9 3.5.8c1.4 0 2.4-1.3 3.2-2.6 1-1.5 1.4-2.9 1.4-3-.1 0-2.8-1-2.8-4.2zM11.6 3c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg>';
   const fmtCode = c => c ? c.slice(0, 3) + ' ' + c.slice(3) : '';

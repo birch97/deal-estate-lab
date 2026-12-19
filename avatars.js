@@ -130,12 +130,19 @@
 
   function make(i) {
     const def = LIST[((i | 0) % LIST.length + LIST.length) % LIST.length];
-    const a = def.build(); const root = new T.Group(); root.add(a.g);
-    let react = null;
+    const a = def.build(); const root = new T.Group();
+    // pose: the body's pivot for emotes; props: emote props in the avatar's own space (not posed)
+    const pose = new T.Group(); pose.add(a.g); root.add(pose);
+    const props = new T.Group(); root.add(props);
+    const top = new T.Box3().setFromObject(a.g).max.y;
+    let react = null, em = null;
     return {
-      root, def,
+      root, def, top,
+      emote(id, t) { if (em) em.stop(); em = window.EMOTES ? EMOTES.start(id, props, pose, top, t) : null; return !!em; },
+      get emoting() { return !!em; },
       update(t, dt, active) {
         a.anim(t);
+        if (em && !em.update(t)) em = null;
         let y = Math.sin(t * 1.4 + i) * .05 + (active ? Math.abs(Math.sin(t * 4)) * .12 : 0), rz = 0, ry = 0;
         if (react) {
           const u = (t - react.t0) / react.d;
@@ -147,7 +154,7 @@
         a.g.position.y = y; a.g.rotation.z = rz; a.g.rotation.y = ry;
       },
       react(k, t) { react = { k, t0: t, d: k === 'cheer' ? 1.6 : 1.1 }; },
-      dispose() { root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); },
+      dispose() { if (em) em.stop(); em = null; a.g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); },
     };
   }
 

@@ -95,20 +95,20 @@
     try { nr = await NET.room.join('de-' + c.toLowerCase()); } catch (e) { nr = null; }
     NET.nr = nr || NET.room; NET.peers = []; NET.joinedAt = Date.now(); NET.hostSeen = Date.now();
     NET.unsub.push(NET.nr.onPeers(onPeers, err => toast('Connection problem (' + (err && err.code) + ')', 'err')));
-    NET.fcSent = myFc(); setPres({ pid: myPid, name: myName, hue: myHue, av: myAv, rc: c, act: [], st: null, chat: [], fc: NET.fcSent });
+    NET.fcSent = myFc(); setPres({ pid: myPid, name: myName, hue: myHue, av: myAv, rc: c, act: [], st: null, chat: [], emo: [], lo: myLo(), fc: NET.fcSent });
   }
   const myFc = () => (window.SOCIAL && SOCIAL.signedIn && SOCIAL.me && SOCIAL.me.code) || null;
   function setPres(p) { if (NET.nr) NET.nr.presence(p).catch(e => console.warn('presence', e)); }
   async function leaveNet() {
     NET.unsub.forEach(f => { try { f(); } catch (e) { } }); NET.unsub = [];
-    if (NET.nr) { const nr = NET.nr; NET.nr = null; try { await nr.presence({ rc: null, st: null, act: null, chat: null }); } catch (e) { } if (nr !== NET.room && nr.leave) nr.leave().catch(() => { }); }
+    if (NET.nr) { const nr = NET.nr; NET.nr = null; try { await nr.presence({ rc: null, st: null, act: null, chat: null, emo: null }); } catch (e) { } if (nr !== NET.room && nr.leave) nr.leave().catch(() => { }); }
     NET.peers = []; NET.acts = []; NET.quit.clear();
   }
   function onPeers(ch) {
     if (!code) return;
     NET.peers = ch.peers.filter(p => p.presence && p.presence.rc === code && p.kind !== 'agent');
     const now = Date.now(); NET.peers.forEach(p => { if (p.presence.pid) NET.lastSeen[p.presence.pid] = now; if (p.presence.quit === code && typeof p.presence.pid === 'string') NET.quit.add(p.presence.pid); });
-    chatOnPeers();
+    chatOnPeers(); emoOnPeers();
     if (mode === 'host') hostOnPeers(); else if (mode === 'client') clientOnPeers();
   }
   function hostOnPeers() {
@@ -122,6 +122,7 @@
       let pi = S.p.findIndex(x => x.id === pid);
       if (pi < 0 && S.ph === 'lobby' && pr.name && !pr.st && !kicked.has(pid) && (!S.qp || S.qp.ids.includes(pid))) { if (DE.addPlayer(S, pid, cleanName(pr.name), pr.hue, 0, pr.av)) { pi = S.p.length - 1; changed = true; } }
       if (pi >= 0 && S.ph === 'lobby') { const P = S.p[pi]; const nm = cleanName(pr.name); if (P.n !== nm || P.hu !== (pr.hue | 0)) { P.n = nm; P.hu = pr.hue | 0; changed = true; } if (pr.av != null && (pr.av | 0) !== P.av && P.reqAv !== (pr.av | 0)) { P.reqAv = pr.av | 0; const a = DE.freeAvatar(S, pr.av, P); if (a !== P.av) { P.av = a; } changed = true; } }
+      if (pi >= 0 && S.ph === 'lobby' && pr.lo && typeof pr.lo === 'object') { const P = S.p[pi], dc = LOADOUT.clean('dice', pr.lo.dc), vs = LOADOUT.clean('victory', pr.lo.vs); if (P.dc !== dc || P.vs !== vs) { P.dc = dc; P.vs = vs; changed = true; } }
       if (pi >= 0 && S.p[pi].away) { S.p[pi].away = 0; changed = true; }
       const acts = Array.isArray(pr.act) ? pr.act : [];
       for (const a of acts) {
@@ -315,7 +316,7 @@
     ol.scrollTop = ol.scrollHeight;
   }
   function chatPop(m) {
-    const box = $('#chatpops'); const d = document.createElement('div'); d.className = 'cpop' + (isEmo(m.t) ? ' emo' : '');
+    const box = $('#chatpops'); const d = document.createElement('div'); d.className = 'cpop' + (m.emo2 ? ' emo2' : isEmo(m.t) ? ' emo' : '');
     const img = document.createElement('img'); img.alt = ''; img.src = avImg(m.av); img.style.borderColor = hsl(m.hue);
     const sp = document.createElement('span'); const b = document.createElement('b'); b.textContent = m.name; sp.append(b, document.createTextNode(m.t));
     d.append(img, sp); box.appendChild(d);
@@ -352,7 +353,62 @@
     }
     SND.play('tap'); return true;
   }
-  function chatReset() { CHAT.log = []; CHAT.seen = {}; CHAT.out = []; CHAT.unread = 0; chatBadge(); chatRender(); $('#chatpops').innerHTML = ''; }
+  // ---------------- emotes ----------------
+  // Picked from your wheel (Locker), sent to the room in presence like chat, and played on your avatar for everyone.
+  // No free text, so they stay on for every player; blocked and muted players' emotes are hidden like their chat.
+  const EM = { n: Math.floor(Date.now() / 1000), out: [], seen: {}, last: 0, botLast: 0 };
+  function emoOpen() { return !$('#emoWheel').hidden; }
+  function setEmo(open) {
+    const w = $('#emoWheel'); if (open === emoOpen()) return;
+    w.hidden = !open; $('#bEmo').setAttribute('aria-expanded', open);
+    if (!open) return;
+    setChat(false); setMenu(false);
+    const wh = LOADOUT.get('wheel'), cool = Date.now() - EM.last < 3000;
+    w.innerHTML = wh.map((id, i) => { const a = -Math.PI / 2 + i / 8 * Math.PI * 2, st = `left:${50 + Math.cos(a) * 36}%;top:${50 + Math.sin(a) * 36}%`; const E = id && EMOTES.byId(id); return E ? `<button type="button" role="menuitem" data-e="${id}" style="${st}" aria-label="${esc(E.name)}" title="${esc(E.name)}" ${cool ? 'disabled' : ''}><img alt="" src="${LOCKER.emoteIcon(id)}"></button>` : `<button type="button" class="empty" style="${st}" disabled aria-label="Empty slot"></button>`; }).join('')
+      + `<div class="mid">${wh.some(Boolean) ? 'Emotes' : 'Your wheel is empty'}<button type="button" data-edit="1">Edit wheel</button></div>`;
+  }
+  function emoPop(pi, id, mine) {
+    const P = S && S.p[pi], E = EMOTES.byId(id); if (!P || !E) return;
+    chatPop({ av: P.av, hue: P.hu, name: mine ? 'You' : P.n, t: E.name, emo2: 1 });
+  }
+  function playEmote(pi, id, mine) { if (!S || !EMOTES.byId(id)) return; SCENE.emote && SCENE.emote(pi, id); emoPop(pi, id, mine); SND.play(id === 'nope' ? 'no' : id === 'rain' ? 'bank' : id === 'mic' ? 'brk' : id === 'clap' ? 'tap' : 'cancel'); }
+  function sendEmote(id) {
+    if (!S || seat() < 0 || !EMOTES.byId(id)) return;
+    const now = Date.now(); if (now - EM.last < 3000) { toast('One emote every few seconds'); return; }
+    EM.last = now; setEmo(false);
+    playEmote(seat(), id, true);
+    if (mode === 'host' || mode === 'client') { EM.n++; EM.out.push({ n: EM.n, e: id }); if (EM.out.length > 4) EM.out.shift(); setPres({ emo: EM.out }); }
+    else if (mode === 'local' && Math.random() < .4) botEmote(id === 'mic' || id === 'nope' ? 'clap' : null, seat());
+  }
+  function emoOnPeers() {
+    if (!S) return;
+    for (const p of NET.peers) {
+      if (p.isMe || p.sameTab) continue;
+      const pr = p.presence, pid = typeof pr.pid === 'string' ? pr.pid.slice(0, 20) : null; if (!pid || pid === myPid) continue;
+      const arr = Array.isArray(pr.emo) ? pr.emo.filter(x => x && typeof x.n === 'number' && typeof x.e === 'string').sort((a, b) => a.n - b.n) : [];
+      const first = !(pid in EM.seen); let last = EM.seen[pid] || 0;
+      for (const x of arr) { if (x.n <= last) continue; last = x.n; if (first) continue; const pi = S.p.findIndex(P => P.id === pid); if (pi < 0 || isBlocked(pid, S.p[pi].n) || S.ph === 'lobby') continue; playEmote(pi, x.e, false); }
+      EM.seen[pid] = last;
+    }
+  }
+  // practice bots emote now and then, so the wheel gets seen in action
+  function botEmote(id, not) {
+    if (mode !== 'local' || !S || S.ph !== 'play' || Date.now() - EM.botLast < 7000) return;
+    const bots = S.p.map((P, i) => i).filter(i => S.p[i].bot && i !== not); if (!bots.length) return;
+    const pi = bots[Math.random() * bots.length | 0]; EM.botLast = Date.now();
+    setTimeout(() => { if (mode === 'local' && S && S.p[pi]) playEmote(pi, id || LOADOUT.ITEMS.emote[Math.random() * 5 | 0].id, false); }, 700 + Math.random() * 900);
+  }
+  function botEmoteFor(e) {
+    if (mode !== 'local' || !S) return; const P = S.p[e.p]; if (!P) return;
+    const r = Math.random();
+    if (P.bot && e.k === 'no' && r < .5) { EM.botLast = 0; botEmoteAs(e.p, 'nope'); }
+    else if (P.bot && (e.k === 'brk' || e.k === 'stole') && r < .45) botEmoteAs(e.p, 'mic');
+    else if (e.k === 'paid' && e.x >= 0 && S.p[e.x] && S.p[e.x].bot && r < .25) botEmoteAs(e.x, 'rain');
+    else if (e.k === 'set') { const n = fullColors(P).length; if (n === 2 && r < .6) botEmote('sweat', e.p); else if (r < .3) botEmote('clap', e.p); }
+  }
+  function botEmoteAs(pi, id) { if (Date.now() - EM.botLast < 5000) return; EM.botLast = Date.now(); setTimeout(() => { if (mode === 'local' && S && S.p[pi] && S.ph === 'play') playEmote(pi, id, false); }, 900); }
+  function renderEmoBtn() { const on = !!S && S.ph !== 'lobby' && seat() >= 0 && !!window.EMOTES; $('#bEmo').style.display = on ? '' : 'none'; if (!on) setEmo(false); }
+  function chatReset() { EM.seen = {}; EM.out = []; CHAT.log = []; CHAT.seen = {}; CHAT.out = []; CHAT.unread = 0; chatBadge(); chatRender(); $('#chatpops').innerHTML = ''; }
   function setChat(open) {
     const c = $('#chat'); if (open === chatOpen()) return;
     c.hidden = !open; $('#bChat').setAttribute('aria-expanded', open);
@@ -451,7 +507,10 @@
     $('#chForm').onsubmit = e => { e.preventDefault(); const i = $('#chIn'); if (chatSend(i.value)) i.value = ''; };
     $('#chClose').onclick = () => setChat(false);
     $('#chMute').onclick = mutePlayers;
-    $('#bChat').onclick = () => { SND.ensure(); setChat(!chatOpen()); };
+    $('#bChat').onclick = () => { SND.ensure(); setEmo(false); setChat(!chatOpen()); };
+    $('#bEmo').onclick = () => { SND.ensure(); SND.play('tap'); setEmo(!emoOpen()); };
+    $('#emoWheel').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.edit) { setEmo(false); setTab('locker'); LOCKER.open('emote'); return; } if (b.dataset.e) sendEmote(b.dataset.e); };
+    document.addEventListener('pointerdown', e => { if (emoOpen() && !e.target.closest('#emoWheel,#bEmo')) setEmo(false); }, true);
     $('#bMenu').onclick = () => { SND.ensure(); setMenu($('#gmenu').hidden); };
     $('#gmenu').addEventListener('click', e => { const b = e.target.closest('[role=menuitem]'); if (b) setMenu(false); });
     $('#stage').addEventListener('pointerdown', () => { setMenu(false); setChat(false); });
@@ -673,6 +732,10 @@
     const me = seat();
     const inGame = S && S.ph !== 'lobby';
     $('#menu').style.display = mode === 'menu' ? 'block' : 'none'; SCENE.setMenu && SCENE.setMenu(mode === 'menu');
+    // the host's table for everyone in the room; your own on the title screen
+    if (SCENE.setTable) SCENE.setTable(mode === 'menu' || !S ? LOADOUT.get('table') : (S.tb || 'default'));
+    // leaving the title screen closes its tabs; coming back shows Play
+    if ((mode === 'menu') !== (lastMode === 'menu')) { lastMode = mode; if (curTab !== 'play' || mode === 'menu') { LOCKER.close(); $('#friends').hidden = true; curTab = 'play'; } setTab('play'); }
     const qpOn = mode === 'qp' || (!!qp && mode !== 'menu' && (!S || S.ph === 'lobby')) || (S && S.qp && S.ph === 'lobby' && mode !== 'menu');
     $('#qp').style.display = qpOn ? 'grid' : 'none';
     $('#lobby').style.display = !qpOn && mode !== 'menu' && (!S || S.ph === 'lobby') ? 'grid' : 'none';
@@ -688,9 +751,10 @@
     SCENE.layout(S, me, { spectator: me < 0 });
     const w = waiting(S); SCENE.setFocus(w.length ? w[0].who : S.turn);
     processLog();
-    renderChips(); renderHand(); renderBar(); renderRoll(); checkPrompts(); renderWin();
+    renderChips(); renderHand(); renderBar(); renderRoll(); checkPrompts(); renderWin(); renderEmoBtn();
+    if (window.VICTORY) S.p.forEach(P => { if (P.vs && !fontsAsked.has(P.vs)) { fontsAsked.add(P.vs); VICTORY.loadFonts(P.vs); } });
   }
-  let justFirst = false;
+  let justFirst = false; const fontsAsked = new Set();
   function processLog() {
     const me = seat();
     S.log.forEach(e => {
@@ -713,6 +777,7 @@
         else if (e.x.t === me) toast((P ? P.n : 'Someone') + ' took your ' + cardName(e.x.c), 'err');
       }
       if (e.p >= 0) { const rk = { picked: 'cheer', hswapped: 'cheer', skipped: 'sad', rev: 'wave', skip: 'wave', stole: 'cheer', set: 'cheer', win: 'cheer', first: 'cheer', no: 'cheer', brk: 'wave', paid: 'sad', turn: 'wave', rent: 'wave', debt: 'wave', bday: 'cheer' }[e.k]; if (rk) SCENE.react(e.p, rk); }
+      botEmoteFor(e);
       if (e.k === 'dice') { SCENE.rollDie(e.p, e.x); if (e.p === me) rolling = false; }
       if (e.k === 'tie') setTimeout(() => banner('Tie!', 'Tied players roll again'), 1300);
       if (e.k === 'first') { setTimeout(() => banner((P ? (e.p === me ? 'You go' : P.n + ' goes') : '') + ' first!', 'Rolled a ' + e.x), 1400); SCENE.clearDice(3.2); }
@@ -806,7 +871,15 @@
     const ok = S.code + ':' + S.win + ':' + (S.log.length ? S.log[S.log.length - 1].n : 0);
     if (ok !== lastOver) { lastOver = ok; if (window.ADS) ADS.gameOver(); }
     $('#winIn').innerHTML = `<h1>${S.win === me ? 'You win!' : esc(W.n) + ' wins!'}</h1><p class="tag" style="margin:0">Three complete sets: ${fullColors(W).map(c => COL[c].n).join(', ')}.</p>
-      <div class="row">${S.qp ? '<button class="pri" id="bQpAgain">Find another game</button>' : isHost() ? '<button class="pri" id="bAgain">Play again</button>' : '<p class="note">Waiting for the host to start another game.</p>'}<button id="bLook">Look at the table</button><button id="bQuit">Leave</button></div>`;
+      <div class="row">${S.qp ? '<button class="pri" id="bQpAgain">Find another game</button>' : isHost() ? '<button class="pri" id="bAgain">Play again</button>' : '<p class="note">Waiting for the host to start another game.</p>'}<button id="bLook">${box.classList.contains('vs') ? 'Table' : 'Look at the table'}</button><button id="bQuit">Leave</button></div>`;
+    // the winner's victory screen, layered over the panel; none, or an unknown id, leaves the default panel as is
+    const vk = ok + ':' + (W.vs || '');
+    if (box.dataset.vk !== vk) {
+      box.dataset.vk = vk; const old = box.querySelector('.vsk'); if (old) old.remove();
+      let sk = null; try { sk = window.VICTORY ? VICTORY.build(W.vs, { name: W.n, me: S.win === me, sets: fullColors(W).length }) : null; } catch (e) { sk = null; }
+      box.classList.toggle('vs', !!sk); if (sk) box.prepend(sk);
+      const lb = $('#bLook'); if (lb) lb.textContent = sk ? 'Table' : 'Look at the table';
+    }
     box.classList.add('on');
   }
   function noHostText() {
@@ -846,50 +919,50 @@
     $('#bCreate').disabled = !ok; $('#bJoin').disabled = !ok; $('#bQuick').disabled = !ok;
   }
   function setupMenu() {
-    $('#iName').value = myName;
     {
       const C = window.DE_CONFIG || {}, nat = window.ADS && ADS.native;
       $('#bCopy').textContent = (nat || canText()) ? 'Text invite' : 'Copy invite';
       $('#bInfo').onclick = $('#bInfoG').onclick = showInfo;
     }
-    const av = () => { const a = $('#mAv'); a.src = avImg(myAv); $('#bUserAv').src = avImg(myAv); $('#bUser').style.borderColor = hsl(myHue); a.style.borderColor = hsl(myHue); $('#avName').textContent = AV.LIST[myAv].name + ' \u00b7 ' + AV.LIST[myAv].blurb; $('#avPick').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.av === myAv)); };
-    $('#avPick').innerHTML = AV.LIST.map((d, i) => `<button data-av="${i}" aria-pressed="false" title="${esc(d.name)}" aria-label="${esc(d.name)}"><img alt="" src="${avImg(i)}"></button>`).join('');
-    $('#avPick').onclick = e => { const b = e.target.closest('button'); if (!b) return; myAv = +b.dataset.av; ls.set('de-av', myAv); av(); syncProf(); SND.play('tap'); };
     $('#lAvPick').onclick = e => {
       const b = e.target.closest('button'); if (!b || !S) return; myAv = +b.dataset.av; ls.set('de-av', myAv); syncProf();
       const P = S.p.find(p => p.id === myPid); if (!P) return;
       if (mode === 'host') { P.av = DE.freeAvatar(S, myAv, P); commit(); } else { setPres({ av: myAv }); }
     };
-    $('#iName').addEventListener('input', av);
     const fan = [D.findIndex(d => d.a === 'brk'), D.findIndex(d => d.t === 'p' && d.c === 'db'), D.findIndex(d => d.t === 'm' && d.v === 10), D.findIndex(d => d.t === 'w' && d.multi), D.findIndex(d => d.a === 'no')];
     $('#mFan').innerHTML = fan.map((id, i) => { const o = i - 2; return `<div class="fc" style="transform:translate(-50%,-50%) translateX(${o * 26}%) translateY(${Math.abs(o) * 7}%) rotate(${o * 11}deg);z-index:${5 - Math.abs(o)}"><img alt="" src="${ART.faceURL(id)}"></div>`; }).join('');
-    const sw = $('#swatches'); sw.innerHTML = HUES.map(h => `<button aria-label="Color" aria-pressed="${h === myHue}" data-h="${h}" style="background:${hsl(h)}"></button>`).join('');
-    sw.onclick = e => { const b = e.target.closest('button'); if (!b) return; myHue = +b.dataset.h; sw.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); av(); }; av();
-    // Profile sheet: name, color and avatar live behind the round icon at the top left.
-    const prof = $('#prof');
-    document.body.appendChild(prof); document.body.appendChild($('#toasts'));
+    document.body.appendChild($('#toasts'));
+    // Title screen tabs (Play · Locker · Friends) and the Locker. The round avatar at the top left opens the Locker.
+    LOCKER.init({
+      me: () => ({ name: myName, hue: myHue, av: myAv }),
+      nameInput: v => { syncMe(); },
+      setName: () => { saveName(); applyLoadout(); },
+      setAv: i => { myAv = i | 0; ls.set('de-av', myAv); syncProf(); },
+      setHue: h => { myHue = h | 0; ls.set('de-hue', myHue); syncProf(); },
+      taken: () => { const t = new Set(); if (S && S.ph === 'lobby' && mode !== 'menu') S.p.forEach(P => { if (P.id !== myPid) t.add(P.av | 0); }); return t; },
+      inLobby: () => mode !== 'menu',
+      close: () => setProf(false),
+      changed: k => { applyLoadout(); syncMe(); },
+      avImg, hsl, HUES, tap: () => SND.play('tap'), sound: k => SND.play(k), toast: m => toast(m),
+    });
     setProf = (on, tab) => {
-      const was = !prof.hidden; prof.hidden = !on; $('#bUser').setAttribute('aria-expanded', on);
-      if (on) { av(); setTab(tab || (was ? profTab : 'me')); if (!was) setTimeout(() => $('#profOk').focus(), 0); }
-      else if (was) { saveName(); if (mode === 'menu') $('#bUser').focus(); }
+      if (!on) { if (!$('#locker').hidden || !$('#friends').hidden) { saveName(); LOCKER.close(); $('#friends').hidden = true; } if (mode === 'menu') setTab('play'); else render(); SCENE.setPaused && SCENE.setPaused(false); return; }
+      setTab(tab === 'fr' ? 'friends' : 'locker');
     };
-    const setTab = t => { profTab = t; const fr = t === 'fr'; $('#paneMe').hidden = fr; $('#paneFr').hidden = !fr; $('#tabMe').setAttribute('aria-pressed', !fr); $('#tabMe').setAttribute('aria-selected', !fr); $('#tabFr').setAttribute('aria-pressed', fr); $('#tabFr').setAttribute('aria-selected', fr); $('#profH').textContent = fr ? 'Friends' : 'Profile'; if (fr) renderFriends(); };
-    $('#tabMe').onclick = () => { SND.play('tap'); setTab('me'); };
-    $('#tabFr').onclick = () => { SND.play('tap'); saveName(); setTab('fr'); };
-    $('.ptabs').style.display = window.SOCIAL && SOCIAL.available ? '' : 'none';
+    $('#mtabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) return; SND.play('tap'); setTab(b.dataset.tab); };
     $('#paneFr').onclick = onFriendsClick;
     $('#paneFr').onkeydown = e => { if (e.key === 'Enter' && e.target.id === 'frCode') { e.preventDefault(); onFriendsClick({ target: $('[data-fa=add]') }); } };
-    $('#bUser').onclick = () => { SND.play('tap'); setProf(true, 'me'); };
-    $('#profX').onclick = $('#profOk').onclick = () => setProf(false);
-    prof.onclick = e => { if (e.target === prof) setProf(false); };
-    $('#iName').onkeydown = e => { if (e.key === 'Enter') setProf(false); };
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !prof.hidden) setProf(false); });
+    $('#friends').addEventListener('click', e => { if (e.target.id === 'frDone') setProf(false); });
+    $('#bUser').onclick = () => { SND.play('tap'); setTab('locker'); };
+    $('#bLobbyLocker').onclick = () => { SND.play('tap'); setTab('locker'); };
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && mode !== 'menu' && (!$('#locker').hidden || !$('#friends').hidden)) setProf(false); });
+    $('#iName').value = myName; syncMe(); setTab('play');
     // Practice card: the whole card starts a game, except taps on its player count and difficulty pickers.
     const bc = $('#botCount'); const drawBc = () => { bc.innerHTML = [2, 3, 4, 5].map(n => `<button type="button" data-n="${n - 1}" aria-pressed="${n - 1 === botN}" aria-label="${n} players">${n}</button>`).join(''); };
     drawBc(); bc.onclick = e => { const b = e.target.closest('button'); if (!b) return; botN = +b.dataset.n; ls.set('de-bots', botN); drawBc(); SND.play('tap'); };
     const bl = $('#botLv'); const drawLv = () => { bl.innerHTML = DE.LV.map((n, i) => `<button type="button" data-lv="${i}" aria-pressed="${i === botLv}" title="${esc(LV_HINT[i])}">${n}</button>`).join(''); };
     drawLv(); bl.onclick = e => { const b = e.target.closest('button'); if (!b) return; botLv = +b.dataset.lv; ls.set('de-lv', botLv); drawLv(); SND.play('tap'); };
-    if (!myName) setTimeout(() => { if (prof.hidden && $('#menu').style.display !== 'none') setProf(true); }, 400);
+    if (!myName) setTimeout(() => { if (mode === 'menu' && $('#locker').hidden) { setTab('locker'); $('#iName').focus(); } }, 400);
     $('.mopts').addEventListener('click', e => e.stopPropagation());
     $('#bBots').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); e.currentTarget.click(); } };
     const m = /^#r-([a-z0-9]{4,6})$/i.exec(location.hash || '');
@@ -905,7 +978,7 @@
     $('#bCreate').onclick = async () => {
       if (!await agreeTerms()) return;
       saveName(); code = genCode(); mode = 'host';
-      S = DE.newGame(code, myPid); DE.addPlayer(S, myPid, myName, myHue, 0, myAv); lastLogN = 0;
+      S = DE.newGame(code, myPid); DE.addPlayer(S, myPid, myName, myHue, 0, myAv); dressMe(S.p[0]); lastLogN = 0;
       await joinNet(code); setPres({ st: null }); try { location.hash = 'r-' + code.toLowerCase(); } catch (e) { }
       commit();
     };
@@ -916,7 +989,7 @@
     };
     $('#iCode').onkeydown = e => { if (e.key === 'Enter') $('#bJoin').click(); };
     $('#bBots').onclick = () => startPractice(botN, botLv);
-    $('#bAddBot').onclick = () => { if (mode !== 'host' || !S) return; const used = S.p.map(p => p.n); const nm = BOTS.find(n => !used.includes(n)) || 'Bot'; const hu = HUES.find(h => !S.p.some(p => p.hu === h)) || 0; DE.addPlayer(S, 'bot' + rid(5), nm, hu, 1, null, botLv); commit(); };
+    $('#bAddBot').onclick = () => { if (mode !== 'host' || !S) return; const used = S.p.map(p => p.n); const nm = BOTS.find(n => !used.includes(n)) || 'Bot'; const hu = HUES.find(h => !S.p.some(p => p.hu === h)) || 0; if (DE.addPlayer(S, 'bot' + rid(5), nm, hu, 1, null, botLv)) dressBot(S.p[S.p.length - 1]); commit(); };
     $('#bInvFr').onclick = () => { SND.play('tap'); inviteSheet(); };
     $('#lPlayers').onclick = e => {
       const af = e.target.closest('[data-addf]'); if (af) { addFriendCode(af.dataset.addf, af); return; }
@@ -956,7 +1029,42 @@
   }
   // ---------------- account, friends & invites ----------------
   // Lives in the profile panel (avatar at the top left), Friends tab. Accounts are Sign in with Apple only.
-  let setProf = () => { }, profTab = 'me';
+  let setProf = () => { };
+  let curTab = 'play', lastMode = 'menu';
+  // which title-screen tab is showing; from a lobby the Locker and Friends open full screen with a Done button
+  function setTab(t) {
+    curTab = t;
+    const inMenu = mode === 'menu';
+    const lk = t === 'locker', fr = t === 'friends';
+    if (lk) { if ($('#locker').hidden) LOCKER.open(); } else LOCKER.close();
+    $('#friends').hidden = !fr;
+    if (fr) { const pg = $('#friends .lk-page'); let d = $('#frDone'); if (!inMenu && !d) { d = document.createElement('button'); d.id = 'frDone'; d.className = 'gold'; d.textContent = 'Done'; d.style.cssText = 'float:right;min-height:38px'; pg.prepend(d); } if (d) d.hidden = inMenu; renderFriends(); }
+    document.querySelectorAll('#mtabs [data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
+    document.body.classList.toggle('mtabs-on', inMenu);
+    if (SCENE.setPaused) SCENE.setPaused(lk || fr);
+    socialBadge();
+  }
+  // the top-left avatar, the Locker's dot and anything else that shows the player's look
+  function syncMe() {
+    if (!$('#bUserAv')) return;
+    $('#bUserAv').src = avImg(myAv); $('#bUser').style.borderColor = hsl(myHue);
+    if (window.LOCKER) { LOCKER.refresh(); }
+    socialBadge();
+  }
+  // the room hears about loadout changes: the host writes them into the game, a guest sends them in presence
+  function applyLoadout() {
+    if (!S || mode === 'menu') { if (SCENE.setTable) SCENE.setTable(LOADOUT.get('table')); syncMe(); return; }
+    const P = S.p.find(x => x.id === myPid);
+    if (mode === 'local' || mode === 'host') {
+      if (P && S.ph === 'lobby') { P.av = DE.freeAvatar(S, myAv, P); P.n = cleanName(myName); P.hu = myHue; }
+      if (P) dressMe(P);
+      if (mode === 'host' || S.ph === 'lobby') commit(); else render();
+    } else if (mode === 'client') setPres({ name: myName, hue: myHue, av: myAv, lo: myLo() });
+  }
+  const myLo = () => { const w = LOADOUT.wire(); return { dc: w.dc, vs: w.vs }; };
+  function dressMe(P) { const w = LOADOUT.wire(); P.dc = w.dc; P.vs = w.vs; if (isHost()) S.tb = w.tb; }
+  // bots get a random look so practice games show off the cosmetics
+  function dressBot(P) { P.dc = LOADOUT.random('dice'); P.vs = LOADOUT.random('victory'); }
   const sentInv = new Set();      // friends invited to the current room
   const APPLE_LOGO = '<svg viewBox="0 0 17 20" aria-hidden="true"><path d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9C3.6 4.8 1.9 5.8 1 7.4c-1.9 3.3-.5 8.1 1.3 10.8.9 1.3 2 2.7 3.4 2.7 1.3-.1 1.9-.9 3.5-.9s2.1.9 3.5.8c1.4 0 2.4-1.3 3.2-2.6 1-1.5 1.4-2.9 1.4-3-.1 0-2.8-1-2.8-4.2zM11.6 3c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg>';
   const fmtCode = c => c ? c.slice(0, 3) + ' ' + c.slice(3) : '';
@@ -1026,7 +1134,8 @@
     return `<li><span class="fr-av"><img alt="" src="${avImg(f.av)}" style="border-color:${hsl(f.hue)}"><i class="${f.on ? (f.st === 'game' || f.st === 'qp' ? 'busy' : 'on') : ''}"></i></span><span class="fr-nm"><b>${esc(f.name)}</b><small class="${f.on ? 'on' : ''}">${stText(f)}</small></span>${act}<button class="more" data-fa="more" data-aid="${esc(f.aid)}" aria-label="More for ${esc(f.name)}">&middot;&middot;&middot;</button></li>`;
   }
   function renderFriends() {
-    const el = $('#paneFr'); if (!el || el.hidden || !window.SOCIAL) return;
+    const el = $('#paneFr'); if (!el || $('#friends').hidden) return;
+    if (!window.SOCIAL || !SOCIAL.available) { el.innerHTML = '<div class="fr-hero"><h3>Play with friends</h3><p>Friends live in the Deal Estate app for iPhone. Sign in there with your Apple ID to add friends, see who’s online and invite them in one tap.</p></div>'; return; }
     if (AGE.minor) { el.innerHTML = '<p class="fr-empty">' + MINOR_MSG + '</p>'; return; }
     const keep = $('#frCode') ? $('#frCode').value : '';
     if (!SOCIAL.signedIn) {
@@ -1113,11 +1222,14 @@
     SND.play('chat');
   }
   function socialBadge() {
-    const n = window.SOCIAL ? SOCIAL.pendingCount() : 0;
+    if (!$('#userBadge')) return;
+    const n = window.SOCIAL && SOCIAL.available ? SOCIAL.pendingCount() : 0;
     const t = n > 9 ? '9+' : String(n);
-    $('#userBadge').hidden = !n; $('#userBadge').textContent = t;
+    const nw = window.LOADOUT && LOADOUT.anyNew();
+    $('#userBadge').hidden = !n && !nw; $('#userBadge').textContent = n ? t : ''; $('#userBadge').classList.toggle('dot', !n);
     $('#frBadge').hidden = !n; $('#frBadge').textContent = t;
-    $('#bUser').setAttribute('aria-label', 'Profile and friends' + (n ? ', ' + n + ' friend request' + (n > 1 ? 's' : '') : ''));
+    if ($('#lkDot')) $('#lkDot').hidden = !nw;
+    $('#bUser').setAttribute('aria-label', 'Locker' + (nw ? ', new items' : '') + (n ? ', ' + n + ' friend request' + (n > 1 ? 's' : '') : ''));
   }
   function setupSocial() {
     if (!window.SOCIAL || !SOCIAL.available) return;
@@ -1134,9 +1246,7 @@
       // signing back in on a new device brings your player back
       myName = cleanName(me.name); myHue = me.hue | 0; myAv = me.av | 0;
       ls.set('de-name', myName); ls.set('de-hue', myHue); ls.set('de-av', myAv);
-      $('#iName').value = myName; $('#swatches').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', +x.dataset.h === myHue));
-      $('#mAv').src = avImg(myAv); $('#bUserAv').src = avImg(myAv); $('#bUser').style.borderColor = hsl(myHue); $('#mAv').style.borderColor = hsl(myHue);
-      $('#avName').textContent = AV.LIST[myAv].name + ' · ' + AV.LIST[myAv].blurb; $('#avPick').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.av === myAv));
+      $('#iName').value = myName; syncMe();
     });
     SOCIAL.on('auth', a => { if (a.first) toast('Signed in. Share your friend code to add friends'); });
     SOCIAL.on('invite', m => { if (!AGE.minor) showInvite(m); });
@@ -1149,9 +1259,9 @@
   // Offline game against bots (the Practice card, or "Play with bots now" from a Quick Play search).
   function startPractice(n, lv) {
     saveName(); mode = 'local'; code = 'PRACTICE';
-    S = DE.newGame(code, myPid); DE.addPlayer(S, myPid, myName, myHue, 0, myAv);
+    S = DE.newGame(code, myPid); DE.addPlayer(S, myPid, myName, myHue, 0, myAv); dressMe(S.p[0]);
     const names = DE.shuffle(BOTS.slice()); const hues = DE.shuffle(HUES.filter(h => h !== myHue));
-    for (let i = 0; i < n; i++) DE.addPlayer(S, 'bot' + i, names[i], hues[i], 1, null, lv);
+    for (let i = 0; i < n; i++) if (DE.addPlayer(S, 'bot' + i, names[i], hues[i], 1, null, lv)) dressBot(S.p[S.p.length - 1]);
     lastLogN = 0; prevHand = new Set(); DE.start(S); commit();
   }
 
@@ -1171,7 +1281,7 @@
   async function qpJoin(q, m) {
     q.phase = 'join'; q.joinAt = Date.now(); q.host = m.host; code = m.code; lastLogN = 0; prevHand = new Set();
     if (m.host) {
-      mode = 'host'; S = DE.newGame(code, myPid); S.qp = { ids: m.ids.slice(0, 5) }; DE.addPlayer(S, myPid, myName, myHue, 0, myAv);
+      mode = 'host'; S = DE.newGame(code, myPid); S.qp = { ids: m.ids.slice(0, 5) }; DE.addPlayer(S, myPid, myName, myHue, 0, myAv); dressMe(S.p[0]);
       await joinNet(code); setPres({ st: null }); commit();
     } else { mode = 'client'; S = null; await joinNet(code); render(); }
     SND.play('go');
@@ -1189,7 +1299,7 @@
     while (S.p.length < Math.max(QPC.tableSize, humans.length)) {
       const hu = HUES.find(h => !S.p.some(P => P.hu === h)); const id = 'bot' + rid(5);
       if (!DE.addPlayer(S, id, names.shift() || 'Bot', hu == null ? 0 : hu, 1)) break;
-      S.p[S.p.length - 1].lv = DE.botLevel({ bot: 1, lv: QPC.botLevel });
+      S.p[S.p.length - 1].lv = DE.botLevel({ bot: 1, lv: QPC.botLevel }); dressBot(S.p[S.p.length - 1]);
     }
     prevHand = new Set(); const e = DE.start(S); if (e) { toast(e, 'err'); return; }
     qp = null; commit();

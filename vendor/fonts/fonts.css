@@ -1,3 +1,10 @@
 /* Bundled locally so the app works offline and makes no third-party font requests. Both fonts: SIL Open Font License 1.1, license texts in OFL-LilitaOne.txt and OFL-Nunito.txt. */
 @font-face{font-family:'Lilita One';font-style:normal;font-weight:400;font-display:swap;src:url(lilita-one-latin.woff2) format('woff2')}
 @font-face{font-family:'Nunito';font-style:normal;font-weight:200 1000;font-display:swap;src:url(nunito-latin.woff2) format('woff2')}
+/* Victory screen fonts (SIL Open Font License 1.1, see OFL-victory-fonts.txt). Only loaded when a victory screen uses them. */
+@font-face{font-family:'Bungee';font-style:normal;font-weight:400;font-display:swap;src:url(bungee-latin.woff2) format('woff2')}
+@font-face{font-family:'Special Elite';font-style:normal;font-weight:400;font-display:swap;src:url(special-elite-latin.woff2) format('woff2')}
+@font-face{font-family:'Press Start 2P';font-style:normal;font-weight:400;font-display:swap;src:url(press-start-2p-latin.woff2) format('woff2')}
+@font-face{font-family:'Limelight';font-style:normal;font-weight:400;font-display:swap;src:url(limelight-latin.woff2) format('woff2')}
+@font-face{font-family:'Permanent Marker';font-style:normal;font-weight:400;font-display:swap;src:url(permanent-marker-latin.woff2) format('woff2')}
+@font-face{font-family:'Rubik Spray Paint';font-style:normal;font-weight:400;font-display:swap;src:url(rubik-spray-paint-latin.woff2) format('woff2')}

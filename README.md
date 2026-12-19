@@ -40,3 +40,18 @@ npm run ios:open   # opens Xcode (macOS)
 
 - [docs/APP-STORE-BUILD.md](docs/APP-STORE-BUILD.md): build steps and the pre-submission checklist.
 - [docs/BACKEND.md](docs/BACKEND.md): the online server, privacy, deploying.
+
+## Locker and cosmetics (lab)
+
+The title screen has bottom tabs: **Play** (Quick Play, Host, Join a room, Practice), **Locker** and **Friends**.
+The Locker replaces the old profile popup: name, avatar and color, an 8-slot emote wheel, victory screen, table and
+dice, saved looks, and "coming soon" slots for the planned kinds. Everything is free for now.
+
+- `cosmetics.js`: tables (Classic, Money Pit, Pizza Night, Sushi Train, Pool Party), dice (Classic, Gold Bar, Neon,
+  Big Money, Smiley, Watermelon, Disco), emotes (Make It Rain, Slow Clap, Not Today, Mic Drop, Sweating), the
+  catalog and the saved loadout (`de-loadout`, `de-seen`).
+- `victory.js` / `victory.css`: SOLD!, Home Run!, Penthouse, Block Party, Home Sweet Home, layered over the default
+  win panel. The panel's buttons stay underneath, docked at the bottom.
+- `locker.js` / `locker.css`: the Locker screen and the tabs.
+- Who sees what: the host's table is the room's table (`S.tb`); each seat's dice (`P.dc`) and victory screen
+  (`P.vs`) travel in the game state; emotes go out in presence (`emo`) like chat. Unknown ids fall back to the default.

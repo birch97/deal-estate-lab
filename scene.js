@@ -9,6 +9,7 @@
   let st = null, me = 0, N = 2; const avs = {}; const AVR = 10.75;
   const camS = { az: Math.PI / 2, pol: 0.95, rad: 16, tg: V3(0, 0, 0) };
   const camD = { az: Math.PI / 2, pol: 0.95, rad: 16, tg: V3(0, 0, 0) };
+  let tableObj = null, tableId = '', warmLight = null, paused = false;
   let menu = false, auto = true, lastInput = -99, zoomUntil = 0, zoomSeat = -1, focusP = 0, lobby = true;
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -36,6 +37,16 @@
     const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.NearestFilter; return t;
   }
 
+  function disposeTree(o) { o.traverse(m => { if (m.geometry) m.geometry.dispose(); const ms = m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : []; ms.forEach(x => { ['map', 'emissiveMap'].forEach(k => { if (x[k]) x[k].dispose(); }); x.dispose(); }); }); }
+  /** Swap the table design. Unknown ids fall back to Classic Felt. */
+  function setTable(id) {
+    if (!scene || !window.TABLES) return;
+    const want = TABLES.byId(id || 'default').id; if (want === tableId) return;
+    let t; try { t = TABLES.build(want, R.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('table', e); if (want !== 'table.default') return setTable('default'); return; }
+    if (tableObj) { scene.remove(tableObj.group); disposeTree(tableObj.group); }
+    tableObj = t; tableId = want; scene.add(t.group);
+    if (warmLight) warmLight.color.set(t.light);
+  }
   function init(el) {
     const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
     R = new T.WebGLRenderer({ antialias: !mobile || devicePixelRatio < 2, powerPreference: mobile ? 'default' : 'high-performance' });
@@ -59,14 +70,8 @@
     // ground plaza
     const ground = new T.Mesh(new T.CircleGeometry(140, 64), new T.MeshStandardMaterial({ color: '#141b2e', roughness: .95 }));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -3.2; ground.receiveShadow = true; scene.add(ground);
-    // table
-    const wood = new T.MeshStandardMaterial({ color: '#5a2e17', roughness: .45, metalness: .1 });
-    const top = new T.Mesh(new T.CylinderGeometry(9.6, 9.3, 0.6, 96), wood); top.position.y = -0.31; top.receiveShadow = true; top.castShadow = true; scene.add(top);
-    const ped = new T.Mesh(new T.CylinderGeometry(1.4, 2.6, 2.6, 48), wood); ped.position.y = -1.9; scene.add(ped);
-    const rim = new T.Mesh(new T.TorusGeometry(9.45, 0.12, 12, 128), new T.MeshStandardMaterial({ color: '#d9a640', metalness: .85, roughness: .3 }));
-    rim.rotation.x = Math.PI / 2; rim.position.y = 0.0; scene.add(rim);
-    felt = new T.Mesh(new T.CircleGeometry(9.2, 96), new T.MeshStandardMaterial({ map: feltTexture(), roughness: .92 }));
-    felt.rotation.x = -Math.PI / 2; felt.position.y = 0.001; felt.receiveShadow = true; scene.add(felt);
+    // table: built from the host's table design (cosmetics.js); Classic Felt when none is set
+    warmLight = warm; setTable('default');
 
     // city skyline
     const wt = windowTexture();
@@ -293,6 +298,8 @@
   function frame() { try { frameInner(); } catch (e) { if (frameErr++ < 3) console.error('frame', e); } }
   function frameInner() {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+    if (paused) return;
+    if (tableObj) tableObj.tick(t);
     // card tweens
     cardMeshes.forEach(m => {
       const tw = m.userData.tw; if (!tw) return;
@@ -312,7 +319,7 @@
     Object.keys(avs).forEach(k => {
       const i = +k, A = avs[k];
       let d = seatAngle(i) - camS.az; d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
-      const want = d < 0.5 && camS.rad < 22 ? 0.01 : 1.25;
+      const want = d < 0.5 && camS.rad < 22 && !A.a.emoting ? 0.01 : 1.25;
       A.s += (want - A.s) * (1 - Math.exp(-dt * 6)); A.a.root.scale.setScalar(Math.max(0.01, A.s));
       A.a.update(t, dt, !!(st && st.ph === 'play' && st.turn === i));
     });
@@ -369,11 +376,18 @@
     if (v === 2) return q.setFromAxisAngle(X, -Math.PI / 2); if (v === 5) return q.setFromAxisAngle(X, Math.PI / 2);
     if (v === 3) return q.setFromAxisAngle(Z, Math.PI / 2); return q.setFromAxisAngle(Z, -Math.PI / 2);
   }
-  function rollDie(pi, v) {
+  // each seat rolls its own dice design (P.dc); unknown ids roll the classic dice
+  function diceFor(pi) {
+    const dc = st && st.p && st.p[pi] && st.p[pi].dc;
+    if (window.DICE && dc && dc !== 'ivory') { try { return DICE.materials(dc, R); } catch (e) { console.warn('dice', e); } }
     if (!diceMats) diceMats = FACEV.map(n => new T.MeshStandardMaterial({ map: pipTex(n), roughness: .35 }));
+    return diceMats;
+  }
+  function rollDie(pi, v) {
     diceClearAt = 0;
-    let d = dice[pi];
-    if (!d) { const m = new T.Mesh(new T.BoxGeometry(.72, .72, .72), diceMats); m.castShadow = true; scene.add(m); d = dice[pi] = { m }; }
+    let d = dice[pi]; const mats = diceFor(pi);
+    if (!d) { const m = new T.Mesh(new T.BoxGeometry(.72, .72, .72), mats); m.castShadow = true; scene.add(m); d = dice[pi] = { m }; }
+    else d.m.material = mats;
     const Rs = seatR();
     const p0 = local(pi, 0, Rs + 2.6).setY(2.6), p1 = local(pi, (Math.random() - .5) * .8, Rs - 2.5).setY(.36);
     const qF = new T.Quaternion().setFromAxisAngle(V3(0, 1, 0), seatYaw(pi) + (Math.random() - .5) * .6).multiply(faceUp(v));
@@ -396,6 +410,7 @@
   }
 
   function react(pi, k) { const A = avs[pi]; if (A) A.a.react(k, clock.elapsedTime); }
+  function emote(pi, id) { const A = avs[pi]; return !!(A && A.a.emote && A.a.emote(id, clock.elapsedTime)); }
   function renderer() { return R; }
-  window.SCENE = { renderer, react, rollDie, clearDice, setMenu(v) { menu = v; }, init, layout, focus, setFocus, setAuto, burst, coins, get auto() { return auto; } };
+  window.SCENE = { renderer, react, emote, setTable, setPaused(v) { paused = !!v; if (!v && clock) clock.getDelta(); }, get tableId() { return tableId; }, rollDie, clearDice, setMenu(v) { menu = v; }, init, layout, focus, setFocus, setAuto, burst, coins, get auto() { return auto; } };
 })();

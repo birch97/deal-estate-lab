@@ -385,7 +385,8 @@
   }
   function showHistory() {
     const items = HIST.slice().reverse().map(h => `<li><i style="background:${h.hue != null ? hsl(h.hue) : '#f4c860'}"></i><span>${esc(h.m)}</span></li>`).join('');
-    pick({ title: 'Move history', closeLabel: 'Close', html: '<ul class="hist">' + (items || '<li>No moves yet.</li>') + '</ul>' });
+    const piles = S && S.ph !== 'lobby' ? `<p class="note">Draw pile: ${S.deck.length} card${S.deck.length === 1 ? '' : 's'} · Discard pile: ${S.disc.length ? S.disc.length + ', last ' + esc(cardName(S.disc[S.disc.length - 1])) : 'empty'}</p>` : '';
+    pick({ title: 'Move history', closeLabel: 'Close', html: piles + '<ul class="hist">' + (items || '<li>No moves yet.</li>') + '</ul>' });
   }
   function banner(big, small) {
     const b = $('#banner'); b.innerHTML = esc(big) + (small ? '<small>' + esc(small) + '</small>' : '');
@@ -889,6 +890,65 @@
   }
 
   // ---------------- rendering ----------------
+  // ---------------- while you were away ----------------
+  // Back from another app after a while: a short list of what changed at the table (sets, money, your properties),
+  // plus the moves you missed that are still in the log.
+  let awaySnap = null, awayDue = 0;
+  const snapOf = () => ({ t: Date.now(), ln: S.log.length ? S.log[S.log.length - 1].n : 0, me: seat(), p: S.p.map(P => ({ id: P.id, n: P.n, bank: bankTotal(P), full: fullColors(P), props: P.s.reduce((t, x) => t + x.k.length, 0) })) });
+  document.addEventListener('visibilitychange', () => {
+    if (!S || (S.ph !== 'play' && S.ph !== 'roll') || seat() < 0) return;
+    if (document.visibilityState === 'hidden') awaySnap = snapOf();
+    else if (awaySnap && Date.now() - awaySnap.t > 20000) awayDue = Date.now() + 1500;   // give the new state a moment to arrive
+    else awaySnap = null;
+  });
+  function awayCheck() {
+    if (!awaySnap || !awayDue || Date.now() < awayDue || !S) return;
+    const a = awaySnap; awaySnap = null; awayDue = 0;
+    const me = seat(), lines = [];
+    S.p.forEach(P => {
+      const o = a.p.find(x => x.id === P.id); if (!o) return;
+      const who = P.id === myPid ? 'You' : P.n;
+      fullColors(P).filter(c => !o.full.includes(c)).forEach(c => lines.push(who + (who === 'You' ? ' completed' : ' completed the') + ' ' + COL[c].n + ' set'));
+      o.full.filter(c => !fullColors(P).includes(c)).forEach(c => lines.push(who + ' lost ' + (who === 'You' ? 'your' : 'their') + ' ' + COL[c].n + ' set'));
+      const db = bankTotal(P) - o.bank; if (db) lines.push((who === 'You' ? 'Your' : P.n + '’s') + ' bank ' + (db > 0 ? 'went up' : 'went down') + ' ' + money(Math.abs(db)) + ' (now ' + money(bankTotal(P)) + ')');
+      if (P.id === myPid) { const np = P.s.reduce((t, x) => t + x.k.length, 0); if (np !== o.props) lines.push('You have ' + np + ' propert' + (np === 1 ? 'y' : 'ies') + ' on the table (was ' + o.props + ')'); }
+    });
+    const missed = S.log.filter(e => e.n > a.ln && e.k !== 'turn' && e.k !== 'shuf').map(e => e.m);
+    if (S.ph === 'over') lines.unshift((S.win === me ? 'You' : S.p[S.win].n) + ' won the game');
+    if (!lines.length && !missed.length) return;
+    const li = x => '<li><span>' + esc(x) + '</span></li>';
+    pick({ title: 'While you were away', sub: S.ph === 'play' ? (S.turn === me ? 'It’s your turn.' : 'It’s ' + S.p[S.turn].n + '’s turn.') : '', closeLabel: 'Got it',
+      html: (lines.length ? '<ul class="hist">' + lines.map(li).join('') + '</ul>' : '') + (missed.length ? '<p class="note">Latest moves</p><ul class="hist">' + missed.slice(-5).map(li).join('') + '</ul>' : '') });
+  }
+
+  // ---------------- guided first game ----------------
+  // A first practice game against two Easy bots, with a tip at each new kind of moment. Each tip shows once;
+  // "No more tips" ends the guide. Offered on the first practice game, and from How to play.
+  const COACH = {
+    on: false, seen: new Set(),
+    TIPS: [
+      { k: 'turn', when: (P, me) => S.ph === 'play' && S.turn === me && !S.pend && S.plays === 0, t: 'Your turn', b: 'Each turn starts with 2 new cards. Play up to 3 cards, then press End turn. Tap any card in your hand to see what it can do.' },
+      { k: 'prop', when: P => P.h.some(id => D[id].t === 'p' || D[id].t === 'w'), t: 'Properties', b: 'Property cards go on your table to build sets of one colour. Three complete sets of different colours wins the game.' },
+      { k: 'money', when: P => P.h.some(id => D[id].t === 'm'), t: 'Your bank', b: 'Money goes in your bank. You pay rent and debts from it, and action cards can be banked as money too.' },
+      { k: 'rent', when: P => P.h.some(id => D[id].t === 'r') && P.s.length, t: 'Charging rent', b: 'A rent card charges rent for one colour you own. The more of that set you have, the more everyone pays.' },
+      { k: 'action', when: P => P.h.some(id => D[id].t === 'a' && ['sly', 'debt', 'bday', 'brk', 'swap'].includes(D[id].a)), t: 'Action cards', b: 'Action cards let you swipe properties, collect debts or take over a whole set. Tap one to see who you can use it on.' },
+      { k: 'pay', when: (P, me) => S.pend && waiting(S).some(w => w.who === me && w.t.turn === 't'), t: 'Paying up', b: 'Someone is charging you. Pay from your bank first, then from properties. No change is given, and cards in your hand can’t be used.' },
+      { k: 'nope', when: P => P.h.some(id => D[id].t === 'a' && D[id].a === 'no'), t: 'Nope!', b: 'Keep Nope! in your hand. When someone plays an action on you, you can cancel it. They can Nope back.' },
+      { k: 'set', when: P => fullColors(P).length > 0, t: 'Set complete', b: 'A complete set is safe from Swipe and Swap, but a Hostile Takeover can still take it. Two more different sets to win.' },
+      { k: 'limit', when: (P, me) => S.turn === me && P.h.length > 7 && (S.plays >= 3 || !P.h.length), t: 'Hand limit', b: 'You can hold 7 cards when your turn ends. If you have more, you’ll pick which to discard.' },
+    ],
+    start() { this.on = true; this.seen = new Set(); ls.set('de-coached', '1'); },
+    stop() { this.on = false; $('#coach').hidden = true; },
+    check() {
+      if (!this.on || mode !== 'local' || !S || S.ph !== 'play') { if (!this.on) $('#coach').hidden = true; return; }
+      const me = seat(), P = S.p[me]; if (!P || !$('#coach').hidden) return;
+      const tip = this.TIPS.find(x => !this.seen.has(x.k) && x.when(P, me)); if (!tip) return;
+      this.seen.add(tip.k);
+      const c = $('#coach'); c.innerHTML = `<b>${esc(tip.t)}</b><p>${esc(tip.b)}</p><div class="row"><button class="pri" data-co="ok">Got it</button><button data-co="off">No more tips</button></div>`;
+      c.hidden = false;
+      if (this.seen.size >= this.TIPS.length) this.on = false;
+    },
+  };
   function render(prev) {
     const me = seat();
     const inGame = S && S.ph !== 'lobby';
@@ -904,7 +964,7 @@
     $('#lobby').style.display = !qpOn && mode !== 'menu' && (!S || S.ph === 'lobby') ? 'grid' : 'none';
     $('#hud').classList.toggle('on', !!inGame && mode !== 'menu');
     document.body.classList.toggle('ingame', !!inGame && mode !== 'menu');
-    if (window.SOCIAL) { const st = mode === 'menu' ? 'menu' : qpOn || mode === 'qp' ? 'qp' : mode === 'local' || inGame ? 'game' : S && S.qp ? 'qp' : 'lobby'; SOCIAL.status(st, st === 'lobby' ? code : ''); }
+    if (window.SOCIAL) { const st = mode === 'menu' ? 'menu' : qpOn || mode === 'qp' ? 'qp' : mode === 'local' || inGame ? 'game' : S && S.qp ? 'qp' : 'lobby'; const online = (mode === 'host' || mode === 'client') && code && seat() >= 0; SOCIAL.status(st, (st === 'lobby' || (st === 'game' && online)) ? code : '', st === 'game' && onServer() ? GAME.gid : ''); }
     if (!S || S.ph !== 'over' || mode === 'menu') { $('#win').classList.remove('on'); winHidden = false; }
     if (window.ADS) ADS.screen(mode === 'menu' || mode === 'qp' ? 'menu' : inGame ? 'game' : 'lobby');
     if (mode === 'menu') { SCENE.layout(null, 0, {}); return; }
@@ -915,6 +975,7 @@
     const w = waiting(S); SCENE.setFocus(w.length ? w[0].who : S.turn);
     processLog();
     renderChips(); renderHand(); renderBar(); renderRoll(); checkPrompts(); renderWin(); renderEmoBtn();
+    awayCheck(); COACH.check();
     if (window.VICTORY) S.p.forEach(P => { if (P.vs && !fontsAsked.has(P.vs)) { fontsAsked.add(P.vs); VICTORY.loadFonts(P.vs); } });
   }
   let justFirst = false; const fontsAsked = new Set();
@@ -981,6 +1042,7 @@
     else if (S.turn === me) txt = 'Your turn ' + pips + (S.plays >= 3 ? ' End your turn' : ' ' + (3 - S.plays) + ' play' + (3 - S.plays === 1 ? '' : 's') + ' left');
     else txt = esc(S.p[S.turn].n) + '’s turn ' + pips;
     if (S.ph === 'play' && S.dir === -1) txt += ' <span title="Turn order is reversed">↺</span>';
+    if (S.ph === 'play') txt += ` <span class="piles" title="Cards left in the draw pile${S.disc.length ? '. Last discard: ' + esc(cardName(S.disc[S.disc.length - 1])) : ''}">Pile ${S.deck.length}</span>`;
     if (me < 0) txt = 'Watching · ' + txt;
     if (me >= 0 && S.p[me].afk && S.ph === 'play') txt = 'A bot is playing for you. Play any card to take back over.';
     const at = afkTarget(); if (at >= 0) txt += ` <button class="afk" data-afk="${esc(S.p[at].id)}">Let a bot play for ${esc(S.p[at].n)}</button>`;
@@ -1114,7 +1176,7 @@
       taken: () => { const t = new Set(); if (S && S.ph === 'lobby' && mode !== 'menu') S.p.forEach(P => { if (P.id !== myPid) t.add(P.av | 0); }); return t; },
       inLobby: () => mode !== 'menu',
       close: () => setProf(false),
-      changed: k => { applyLoadout(); syncMe(); },
+      changed: k => { applyLoadout(); syncMe(); ls.set('de-loadout-at', String(Date.now())); backupSoon(); },
       avImg, hsl, HUES, tap: () => SND.play('tap'), sound: k => SND.play(k), toast: m => toast(m),
     });
     if (window.PROFILE) PROFILE.init({
@@ -1196,7 +1258,16 @@
       joinRoom(c);
     };
     $('#iCode').onkeydown = e => { if (e.key === 'Enter') $('#bJoin').click(); };
-    $('#bBots').onclick = () => startPractice(botN, botLv);
+    $('#bBots').onclick = async () => {
+      if (!ls.get('de-coached') && !STATS.all().length) {
+        ls.set('de-coached', '1');
+        const v = await pick({ title: 'First game?', sub: 'Play a guided game against two Easy bots, with tips as you go.', buttons: [{ label: 'Play with tips', cls: 'pri', value: 'tips' }, { label: 'No thanks, just play', value: 'plain' }] });
+        if (v === 'tips') { startPractice(2, 0); COACH.start(); COACH.check(); return; }
+        if (!v) return;
+      }
+      startPractice(botN, botLv);
+    };
+    $('#coach').onclick = e => { const b = e.target.closest('[data-co]'); if (!b) return; $('#coach').hidden = true; if (b.dataset.co === 'off') COACH.stop(); else setTimeout(() => COACH.check(), 400); };
     $('#bAddBot').onclick = () => { if (mode !== 'host' || !S) return; const used = S.p.map(p => p.n); const nm = BOTS.find(n => !used.includes(n)) || 'Bot'; const hu = HUES.find(h => !S.p.some(p => p.hu === h)) || 0; if (DE.addPlayer(S, 'bot' + rid(5), nm, hu, 1, null, botLv)) dressBot(S.p[S.p.length - 1]); commit(); };
     $('#bInvFr').onclick = () => { SND.play('tap'); inviteSheet(); };
     $('#lPlayers').onclick = e => {
@@ -1315,6 +1386,15 @@
     await joinNet(code); try { location.hash = 'r-' + code.toLowerCase(); } catch (e) { }
     render();
   }
+  // Watch a friend's game: a seat-less view with no hands shown. A server game is watched from the server;
+  // a hosted game by joining its room, where the host doesn't seat anyone once the game is running.
+  async function watchGame(room, gid, name) {
+    if (mode !== 'menu') { const v = await pick({ title: 'Leave this ' + (S && S.ph !== 'lobby' ? 'game' : 'room') + '?', sub: 'You’ll watch ' + name + '’s game.', buttons: [{ label: 'Leave and watch', cls: 'pri', value: 1 }] }); if (!v) return; await leave(); }
+    if (!NET.room) { toast('Online play isn’t ready yet. Check your connection.', 'err'); return; }
+    setProf(false); saveName(); code = String(room).toUpperCase(); mode = 'client'; S = null; lastLogN = 0;
+    if (gid && /^[a-z0-9]{20}$/.test(gid) && window.DE_SRV && DE_SRV.games) gameOpen(gid, '');
+    await joinNet(code); ls.set('de-last-room', ''); toast('Watching ' + name + '’s game'); render();
+  }
   const friendOf = aid => SOCIAL.state && SOCIAL.state.friends.find(f => f.aid === aid);
   // "Add friend" next to a signed-in player in a lobby or at the table
   function addFriendBtn(P) {
@@ -1342,7 +1422,8 @@
   function friendRow(f) {
     const myRoom = inMyLobby();
     let act = '';
-    if (f.on && f.st === 'lobby' && f.room && f.room !== code) act = `<button class="gold" data-fa="join" data-room="${esc(f.room)}" data-n="${esc(f.name)}">Join</button>`;
+    if (f.on && f.st === 'game' && f.room && f.room !== code) act = `<button class="ghost" data-fa="watch" data-room="${esc(f.room)}" data-g="${esc(f.g || '')}" data-n="${esc(f.name)}">Watch</button>`;
+    else if (f.on && f.st === 'lobby' && f.room && f.room !== code) act = `<button class="gold" data-fa="join" data-room="${esc(f.room)}" data-n="${esc(f.name)}">Join</button>`;
     else if (myRoom && f.on && f.room !== code) act = sentInv.has(f.aid + ':' + code) ? '<button class="ghost" disabled>Invited</button>' : `<button class="gold" data-fa="inv" data-aid="${esc(f.aid)}">Invite</button>`;
     else if (myRoom && !f.on) act = sentInv.has(f.aid + ':' + code) ? '<button class="ghost" disabled>Invited</button>' : `<button class="ghost" data-fa="inv" data-aid="${esc(f.aid)}">Invite</button>`;
     return `<li><span class="fr-av"><img alt="" src="${avImg(f.av)}" style="border-color:${hsl(f.hue)}"><i class="${f.on ? (f.st === 'game' || f.st === 'qp' ? 'busy' : 'on') : ''}"></i></span><span class="fr-nm"><b>${esc(f.name)}</b><small class="${f.on ? 'on' : ''}">${stText(f)}</small></span>${act}<button class="more" data-fa="more" data-aid="${esc(f.aid)}" aria-label="More for ${esc(f.name)}">&middot;&middot;&middot;</button></li>`;
@@ -1394,6 +1475,7 @@
     else if (a === 'unblock') { const r = ((SOCIAL.state && SOCIAL.state.blocked) || []).find(x => x.aid === aid); if (r && r.code) { CHAT.blockedCodes.delete(r.code); saveBlocks(); } SOCIAL.unblock({ aid }); toast((b.dataset.n || 'Player') + ' unblocked'); }
     else if (a === 'cancel') SOCIAL.cancel(aid);
     else if (a === 'join') joinRoom(b.dataset.room, 'You’ll join ' + b.dataset.n + '’s room.');
+    else if (a === 'watch') watchGame(b.dataset.room, b.dataset.g, b.dataset.n);
     else if (a === 'inv') { if (inMyLobby()) { SOCIAL.invite(aid, code); sentInv.add(aid + ':' + code); renderFriends(); } }
     else if (a === 'more') {
       const f = friendOf(aid); if (!f) return;
@@ -1445,6 +1527,21 @@
     if ($('#lkDot')) $('#lkDot').hidden = !nw;
     $('#bUser').setAttribute('aria-label', 'Profile' + (nw ? ', new items' : '') + (n ? ', ' + n + ' friend request' + (n > 1 ? 's' : '') : ''));
   }
+  // Back up stats and the Locker to the account (signed in only), and bring them back on a new phone or after a
+  // reinstall. Stats from both sides are merged; for the Locker the newer copy wins.
+  let backupT = null;
+  async function backupSync() {
+    if (!window.SOCIAL || !SOCIAL.signedIn || !SOCIAL.load) return;
+    const st = await SOCIAL.load('stats'); if (st && st.v && window.STATS && STATS.merge) { const n = STATS.merge(st.v); if (n) toast(n + ' game' + (n === 1 ? '' : 's') + ' from your account added to your stats'); }
+    const lo = await SOCIAL.load('locker'), mine = +(ls.get('de-loadout-at') || 0);
+    if (lo && lo.v && lo.at > mine && window.LOADOUT && LOADOUT.restore(lo.v)) { ls.set('de-loadout-at', String(lo.at)); applyLoadout(); syncMe(); }
+    backupSoon(0);
+  }
+  function backupSoon(ms) {
+    clearTimeout(backupT);
+    backupT = setTimeout(() => { if (!window.SOCIAL || !SOCIAL.signedIn) return; if (window.STATS && STATS.dump) SOCIAL.save('stats', STATS.dump()); if (window.LOADOUT && LOADOUT.dump) SOCIAL.save('locker', LOADOUT.dump()); }, ms == null ? 5000 : ms);
+  }
+  if (window.STATS && STATS.on) STATS.on(() => backupSoon());
   function setupSocial() {
     if (!window.SOCIAL || !SOCIAL.available) return;
     SOCIAL.on('change', () => {
@@ -1462,7 +1559,7 @@
       ls.set('de-name', myName); ls.set('de-hue', myHue); ls.set('de-av', myAv);
       $('#iName').value = myName; syncMe();
     });
-    SOCIAL.on('auth', a => { if (a.first) toast('Signed in. Share your friend code to add friends'); });
+    SOCIAL.on('auth', a => { if (a.first) toast('Signed in. Share your friend code to add friends'); backupSync(); });
     SOCIAL.on('invite', m => { if (!AGE.minor && PREF.invites) showInvite(m); });
     SOCIAL.on('note', m => { toast(m.msg); if (m.kind === 'req') SND.play('chat'); });
     SOCIAL.on('err', msg => toast(msg, 'err'));
@@ -1580,6 +1677,7 @@
   setInterval(() => { if (qp && qp.phase === 'search' && mode === 'qp') renderQp(); }, 1000);
 
   async function leave() {
+    COACH.stop();
     closeSheet(null); setMenu(false); setChat(false); chatReset(); $('#win').classList.remove('on');
     if (qp && qp.h) qp.h.cancel(); qp = null;
     if (window.STATS && S && (S.ph === 'play' || S.ph === 'roll') && seat() >= 0) STATS.quit(S);
@@ -1597,8 +1695,10 @@
     render();
   }
   function showRules() {
+    setTimeout(() => { const g = $('#bGuided'); if (g) g.onclick = async () => { closeSheet(null); if (mode !== 'menu') { const v = await pick({ title: 'Leave this game?', sub: 'You’ll start a guided practice game.', buttons: [{ label: 'Leave and start', cls: 'pri', value: 1 }] }); if (!v) return; await leave(); } startPractice(2, 0); COACH.start(); COACH.check(); }; }, 0);
     pick({
       title: 'How to play', closeLabel: 'Got it', html: `<div class="rules">
+      <p><button class="pri" id="bGuided" type="button">Play a guided game with tips</button></p>
       <p><b>Goal:</b> be the first to own <b>three complete property sets</b> of different colors.</p>
       <h3>Your turn</h3><ul><li>Draw 2 cards (5 if your hand is empty).</li><li>Play up to <b>3 cards</b>: bank money, lay down properties, or play actions.</li><li>End your turn with no more than 7 cards; discard the extra.</li><li>Moving a wild card between your colors is free.</li></ul>
       <h3>Money and paying</h3><ul><li>Money and action cards can be banked for their value. Properties can’t.</li><li>When you owe, pay from your bank and table properties, never from your hand. No change is given.</li><li>If you can’t cover it, you pay everything you have. The Rainbow Wild has no cash value.</li></ul>

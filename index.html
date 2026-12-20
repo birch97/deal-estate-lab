@@ -452,6 +452,15 @@ body:not(.ingame)>#toasts{top:auto!important;bottom:calc(var(--sab,0px) + var(--
 .plist .addf{background:rgba(244,200,96,.16)!important;color:#ffe7a3!important;border:1px solid rgba(244,200,96,.5);border-radius:99px;min-height:30px;height:30px;padding:0 10px;font-size:13px;box-shadow:none}
 .plist .addf:disabled{opacity:.6}
 .sv-af{display:flex;justify-content:flex-end;margin:-4px 0 6px}.sv-af .addf{background:var(--gold);min-height:36px;padding:0 14px;font-size:14px;border-radius:99px}
+/* guided first game, pile count, AFK hand-off */
+#coach{position:fixed;left:50%;top:calc(var(--sat, 0px) + 96px);transform:translateX(-50%);z-index:60;width:min(420px,calc(100vw - 24px));background:rgba(8,24,34,.94);border:2px solid #f4c860;border-radius:16px;padding:12px 14px;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+#coach b{font:400 20px/1.1 "Lilita One","Arial Black",sans-serif;color:#f4c860}
+#coach p{margin:6px 0 10px;font-weight:700;line-height:1.35}
+#coach .row{display:flex;gap:8px;justify-content:flex-end}
+#coach button{min-height:40px;padding:0 14px}
+#status .piles{font-size:12px;font-weight:800;opacity:.75;background:rgba(255,255,255,.08);border-radius:8px;padding:2px 7px}
+#status .afk{min-height:32px;padding:0 10px;font-size:12px;border-radius:9px}
+@media (max-width:700px){#coach{top:calc(var(--sat, 0px) + 150px)}}
 </style>
 </head>
 <body>
@@ -490,6 +499,7 @@ body:not(.ingame)>#toasts{top:auto!important;bottom:calc(var(--sab,0px) + var(--
   <div id="chatpops" aria-hidden="true"></div>
   <div id="ticker" aria-live="polite"></div>
   <div id="toasts"></div>
+  <div id="coach" role="status" hidden></div>
   <div id="banner"></div>
   <div id="rollui" style="display:none"><div class="r-in">
     <h3 id="rTitle">Roll for first turn</h3>

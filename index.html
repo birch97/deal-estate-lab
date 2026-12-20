@@ -598,7 +598,7 @@ document.addEventListener('DOMContentLoaded', () => { if (!(window.DE_CONFIG || 
   s.src = 'vendor/three.min.js';
   // load in order: three, then the game's 3D and UI files
   const chain = ['art.js', 'avatars.js', 'cosmetics.js', 'victory.js', 'scene.js', 'locker.js', 'profile.js', 'app.js'];
-  const next = () => { const f = chain.shift(); if (!f) return; const e = document.createElement('script'); e.src = f + '?v=20261220lab4'; e.onload = next; document.body.appendChild(e); };
+  const next = () => { const f = chain.shift(); if (!f) return; const e = document.createElement('script'); e.src = f + '?v=20261220lab5'; e.onload = next; document.body.appendChild(e); };
   s.onload = next;
   s.onerror = () => { document.getElementById('loadmsg').textContent = 'Could not load the 3D engine. Please restart the game.'; };
   document.body.appendChild(s);

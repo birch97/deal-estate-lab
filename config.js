@@ -23,6 +23,10 @@ window.DE_CONFIG = {
   // accounts and friends all go through it. Leave empty to fall back to the public MQTT relays below
   // (no accounts or friends then). Every player must use the same setting.
   server: 'https://deal-estate.dealestateonline.workers.dev',
+  // The lab's own server (worker "deal-estate-lab", deployed by .github/workflows/deploy-lab-server.yml). When it
+  // answers, the lab uses it for everything online and Quick Play games run on it with hidden hands. Until then
+  // the lab uses `server` above, as before. Add ?liveserver=1 to the page address to force the live server.
+  labServer: 'https://deal-estate-lab.dealestateonline.workers.dev',
 
   // Fallback room relays (MQTT over secure WebSockets), used only when `server` is empty. The two public test brokers work for friends-and-family play,
   // but their operators offer no uptime promise. Before launch, put your own broker first

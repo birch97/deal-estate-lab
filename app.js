@@ -129,7 +129,7 @@
   async function leaveNet() {
     NET.unsub.forEach(f => { try { f(); } catch (e) { } }); NET.unsub = [];
     if (NET.nr) { const nr = NET.nr; NET.nr = null; try { await nr.presence({ rc: null, st: null, act: null, chat: null, emo: null }); } catch (e) { } if (nr !== NET.room && nr.leave) nr.leave().catch(() => { }); }
-    NET.peers = []; NET.acts = []; NET.quit.clear();
+    NET.peers = []; NET.acts = []; NET.quit.clear(); NET.hostPeer = null;
   }
   function onPeers(ch) {
     if (!code) return;
@@ -145,7 +145,8 @@
       if (p.sameTab) continue;
       const pr = p.presence; const pid = typeof pr.pid === 'string' ? pr.pid.slice(0, 20) : null; if (!pid || pid === myPid) continue;
       present.add(pid);
-      if (pr.st && pr.st.code === code && typeof pr.st.v === 'number' && (pr.st.v > S.v || (pr.st.v === S.v && pid < myPid))) { yieldHost(pr.st); return; }
+      // two hosts at once (after a dropped connection): hand over only to a seated player who hosts this same game
+      if (pr.st && pr.st.code === code && pr.st.host === pid && S.p.some(P => P.id === pid && !P.bot) && sane(pr.st) && (pr.st.v > S.v || (pr.st.v === S.v && pid < myPid))) { yieldHost(pr.st); return; }
       let pi = S.p.findIndex(x => x.id === pid);
       if (pi < 0 && S.ph === 'lobby' && pr.name && !pr.st && !kicked.has(pid) && (!S.qp || S.qp.ids.includes(pid))) { if (DE.addPlayer(S, pid, cleanName(pr.name), pr.hue, 0, pr.av)) { pi = S.p.length - 1; changed = true; } }
       if (pi >= 0 && S.ph === 'lobby') { const P = S.p[pi]; const nm = cleanName(pr.name); if (P.n !== nm || P.hu !== (pr.hue | 0)) { P.n = nm; P.hu = pr.hue | 0; changed = true; } if (pr.av != null && (pr.av | 0) !== P.av && P.reqAv !== (pr.av | 0)) { P.reqAv = pr.av | 0; const a = DE.freeAvatar(S, pr.av, P); if (a !== P.av) { P.av = a; } changed = true; } }
@@ -155,6 +156,8 @@
       for (const a of acts) {
         const n = a && (a.n | 0); if (!n || n <= (S.ack[pid] || 0)) continue;
         S.ack[pid] = n; changed = true;
+        if (a.a && a.a.k === 'afk') { hostAfk(pid, String(a.a.pid || '')); continue; }
+        if (pi >= 0 && S.p[pi].afk) S.p[pi].afk = 0;   // they're back
         if (pi >= 0) { const e = DE.apply(S, pi, a.a); if (e) S.err = { pid, n, e }; }
       }
     }
@@ -171,14 +174,34 @@
     S.ln++; S.log.push({ n: S.ln, m: P.n + ' left. A bot took over their seat', p: pi, k: 'left', x: 0 }); if (S.log.length > 7) S.log.shift();
     return true;
   }
+  // A game state is only taken from the host: the player the game names as host, on the connection first seen for
+  // them. When the host is gone, only a seated player who now names themselves host can take over, with a newer
+  // state. Every state must also hold each card exactly once, so a made-up game is refused.
+  function sane(st) {
+    if (!st || !Array.isArray(st.p) || !Array.isArray(st.deck) || !Array.isArray(st.disc) || st.p.length > 5) return false;
+    if (st.ph === 'lobby') return true;
+    const all = st.deck.concat(st.disc); st.p.forEach(P => { all.push(...(P.h || []), ...(P.b || [])); (P.s || []).forEach(x => { all.push(...x.k); if (x.h != null) all.push(x.h); if (x.t != null) all.push(x.t); }); });
+    return all.length === D.length && new Set(all).size === D.length && all.every(id => id >= 0 && id < D.length);
+  }
   function clientOnPeers() {
-    let best = null;
-    for (const p of NET.peers) { const st = p.presence.st; if (st && st.code === code && typeof st.v === 'number' && Array.isArray(st.p) && (!best || st.v > best.v)) best = st; }
-    if (best) { NET.hostSeen = Date.now(); if (!S || best.v !== S.v) receive(JSON.parse(JSON.stringify(best))); }
+    if (!GAME.closed) return;   // a server-run game's state comes from the server only
+    let best = null, from = null;
+    for (const p of NET.peers) {
+      const st = p.presence.st, pid = p.presence.pid;
+      if (!st || st.code !== code || typeof st.v !== 'number' || st.host !== pid || !sane(st)) continue;
+      if (S && S.host === pid && NET.hostPeer && NET.hostPeer.pid === pid && NET.hostPeer.peer !== p.peer) continue;   // someone else using the host's name
+      const ok = !S || S.host === pid ? true : S.p.some(P => P.id === pid && !P.bot) && st.v > S.v;
+      if (ok && (!best || st.v > best.v)) { best = st; from = p; }
+    }
+    if (best) {
+      NET.hostSeen = Date.now();
+      if (!NET.hostPeer || NET.hostPeer.pid !== best.host) NET.hostPeer = { pid: best.host, peer: from.peer };
+      if (!S || best.v !== S.v) receive(JSON.parse(JSON.stringify(best)));
+    }
   }
   function receive(st) {
     const prev = S; if (!S || S.code !== st.code) { lastLogN = st.log.length ? st.log[st.log.length - 1].n - 1 : 0; prevHand = new Set(); }
-    S = st;
+    S = st; if (S.now && !S.srv) S.skew = Date.now() - S.now;
     const ack = (S.ack && S.ack[myPid]) || 0;
     if (ack > NET.actN) NET.actN = ack;
     const before = NET.acts.length; NET.acts = NET.acts.filter(a => a.n > ack);
@@ -193,7 +216,7 @@
   }
   function yieldHost(st) { mode = 'client'; setPres({ st: null }); receive(JSON.parse(JSON.stringify(st))); }
   function broadcast() {
-    let st = S, js = JSON.stringify(st);
+    let st = Object.assign({}, S, { now: Date.now() }), js = JSON.stringify(st);
     // The public MQTT relays cap a message near 4 KB; the game's own server takes 24 KB (encrypted, so about 17 KB of state).
     // Trimming drops old log lines first. The move acknowledgements (ack) are never dropped: without them players
     // keep resending moves, and after a host hand-off the new host could play an old move twice.
@@ -203,7 +226,7 @@
     setPres({ st });
   }
   setInterval(() => {
-    if (mode !== 'client' || !code) return;
+    if (mode !== 'client' || !code || !GAME.closed) return;   // a server-run game has no host to replace
     const gone = Date.now() - NET.hostSeen;
     if (!S) {
       if (gone > 7000) {
@@ -219,22 +242,114 @@
     }
   }, 1000);
 
+  // ---------------- server-run games (the lab's own server, Quick Play) ----------------
+  // The server holds the deck and every hand and checks every move; this phone gets only what its player may see.
+  // Other hands and the draw pile arrive as -1s, and fillHidden() puts real card ids there that nobody can see
+  // anyway (cards not face up anywhere), keeping each slot's card the same from one update to the next so the
+  // 3D table animates smoothly: a card an opponent plays flies out of their hand, a card drawn comes off the pile.
+  const GAME = { ws: null, gid: '', tok: '', pend: [], timer: null, back: 500, skew: 0, closed: true, slot: { h: {}, d: [] } };
+  function gameOpen(gid, tok) {
+    gameClose(); Object.assign(GAME, { gid, tok, closed: false, pend: [], back: 500, slot: { h: {}, d: [] } }); gameConnect();
+  }
+  function gameConnect() {
+    if (GAME.closed) return;
+    const url = DE_SRV.base.replace(/^http/, 'ws') + '/game/' + GAME.gid + (GAME.tok ? '?t=' + GAME.tok : '?w=1');
+    let w; try { w = new WebSocket(url); } catch (e) { return gameLater(); }
+    GAME.ws = w;
+    w.onopen = () => { GAME.back = 500; GAME.pend.forEach(x => w.send(JSON.stringify(x))); };   // resend moves not yet seen
+    w.onmessage = ev => {
+      if (ev.data === 'pong') return; let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.t === 'st' && m.s) { GAME.skew = Date.now() - (m.s.now || Date.now()); const ack = (m.s.ack || {})[myPid] || 0; GAME.pend = GAME.pend.filter(x => !(x.t === 'mv' && x.n <= ack)); receive(fillHidden(m.s)); }
+      else if (m.t === 'err' && m.e) toast(m.e, 'err');
+      else if (m.t === 'bye') { GAME.closed = true; if (m.why === 'requeue') qpRequeue('The other player didn\u2019t make it. Searching again\u2026'); }
+    };
+    w.onclose = () => { if (GAME.ws === w) { GAME.ws = null; gameLater(); } };
+  }
+  function gameLater() { if (GAME.closed || GAME.timer) return; GAME.timer = setTimeout(() => { GAME.timer = null; gameConnect(); }, GAME.back); GAME.back = Math.min(GAME.back * 2, 5000); }
+  function gameSend(o) { if (o.t === 'mv') GAME.pend.push(o); if (GAME.ws && GAME.ws.readyState === 1) GAME.ws.send(JSON.stringify(o)); }
+  function gameClose() { GAME.closed = true; clearTimeout(GAME.timer); GAME.timer = null; const w = GAME.ws; GAME.ws = null; if (w) try { w.close(1000); } catch (e) { } }
+  const onServer = () => !!(S && S.srv) && !GAME.closed;
+  setInterval(() => { if (GAME.ws && GAME.ws.readyState === 1) try { GAME.ws.send('ping'); } catch (e) { } }, 15000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !GAME.closed && (!GAME.ws || GAME.ws.readyState > 1)) { clearTimeout(GAME.timer); GAME.timer = null; GAME.back = 500; gameConnect(); } });
+  function fillHidden(V) {
+    const seen = new Set(), add = id => { if (id >= 0) seen.add(id); };
+    V.p.forEach(P => { P.h.forEach(add); P.b.forEach(add); P.s.forEach(s => { s.k.forEach(add); if (s.h != null) add(s.h); if (s.t != null) add(s.t); }); });
+    V.disc.forEach(add);
+    const free = new Set(D.map(d => d.id).filter(id => !seen.has(id)));
+    const old = GAME.slot, took = new Set(), take = id => { if (id != null && free.has(id) && !took.has(id)) { took.add(id); return id; } return null; };
+    const nh = {}, spare = [];
+    // keep each hidden hand's cards where they were; cards a hand lost become spare
+    V.p.forEach((P, i) => {
+      if (P.h.every(x => x >= 0)) return;
+      const n = P.h.length, was = (old.h[P.id] || []).filter(id => free.has(id));
+      const keep = []; was.forEach(id => { if (keep.length < n && take(id) != null) keep.push(id); else spare.push({ id, from: P.id }); });
+      nh[P.id] = keep;
+    });
+    // the pile keeps its cards in order, top last
+    const pile = old.d.filter(id => free.has(id) && !took.has(id));
+    // cards that just became visible: if a hidden hand shrank at the same time, the card came from that hand,
+    // so swap it with one of the hand's spare cards and it flies from the hand, not from the pile
+    const wasHidden = new Set([...old.d, ...Object.values(old.h).flat()]);
+    const shown = [...seen].filter(id => wasHidden.has(id) && !Object.values(old.h).flat().includes(id));
+    shown.forEach(id => { const sp = spare.find(x => !x.used); if (sp && window.SCENE && SCENE.swapCards) { sp.used = 1; SCENE.swapCards(id, sp.id); const k = pile.indexOf(id); if (k >= 0) pile[k] = sp.id; } });
+    // hands that grew draw from the top of the pile (or take a card that just left someone's hand: Pickpocket, Hand Swap)
+    const loose = spare.filter(x => !x.used).map(x => x.id);
+    V.p.forEach(P => {
+      const h = nh[P.id]; if (!h) return;
+      while (h.length < P.h.length) { let id = null; while (id == null && loose.length) id = take(loose.shift()); while (id == null && pile.length) id = take(pile.pop()); if (id == null) id = take([...free].find(x => !took.has(x))); if (id == null) break; h.push(id); }
+      P.h = h.slice();
+    });
+    const d = []; pile.forEach(id => { if (take(id) != null) d.push(id); }); loose.forEach(id => { if (take(id) != null) d.unshift(id); });
+    [...free].forEach(id => { if (!took.has(id)) { took.add(id); d.unshift(id); } });
+    V.deck = d.slice(d.length - V.deck.length);
+    GAME.slot = { h: nh, d: V.deck.slice() };
+    return V;
+  }
+
+  // ---------------- a player who stopped playing (Quick Play) ----------------
+  // Nothing happens for a minute while it's one person's move: the others can let a bot play for them until they
+  // make a move again. This isn't a turn timer: nobody is skipped unless another player asks for it.
+  const AFK_MS = 60000;
+  const mustAct = () => !S ? [] : S.ph === 'roll' ? DE.rollWaiting(S) : S.ph !== 'play' ? [] : S.pend ? [...new Set(waiting(S).map(w => w.who))] : [S.turn];
+  let actKey = '';
+  function noteAct() { const k = S.ph + ':' + S.turn + ':' + mustAct().join(',') + ':' + S.plays + ':' + (S.pend ? S.pend.card : ''); if (k !== actKey) { actKey = k; S.actAt = Date.now(); } }
+  const idleFor = () => S && S.actAt ? Date.now() - (onServer() ? GAME.skew : (S.skew || 0)) - S.actAt : 0;
+  function afkTarget() {
+    if (!S || !S.qp || S.ph !== 'play' || seat() < 0 || idleFor() < AFK_MS) return -1;
+    const t = mustAct().find(i => i !== seat() && S.p[i] && !S.p[i].bot && !S.p[i].afk && !S.p[i].away);
+    return t == null ? -1 : t;
+  }
+  // host: apply an AFK request (from this phone or another player's)
+  function hostAfk(byPid, pid) {
+    const T = S.p.findIndex(P => P.id === pid), P = S.p[T];
+    if (!P || P.bot || P.afk || P.id === byPid || idleFor() < AFK_MS - 2000 || !mustAct().includes(T)) return false;
+    P.afk = 1; S.ln++; S.log.push({ n: S.ln, m: 'A bot is playing for ' + P.n + ' until they\u2019re back', p: T, k: 'afk', x: 0 }); if (S.log.length > 7) S.log.shift();
+    return true;
+  }
+  function askAfk(pid) {
+    if (onServer()) return gameSend({ t: 'afk', pid });
+    if (isHost()) { if (hostAfk(myPid, pid)) commit(); return; }
+    send({ k: 'afk', pid });
+  }
+  setInterval(() => { if (S && S.qp && S.ph === 'play' && (mode === 'host' || mode === 'client')) renderBar(); }, 5000);
+
   // ---------------- engine glue ----------------
   function commit() {
-    S.v++;
+    S.v++; noteAct();
     if (mode === 'host') { broadcast(); ls.set(SAVE_KEY + code, JSON.stringify(S)); }
     render();
   }
   function send(m) {
     if (!S) return;
-    if (isHost()) { const e = DE.apply(S, seat(), m); if (e) toast(e, 'err'); else commit(); return; }
+    if (isHost()) { const P = S.p[seat()]; if (P && P.afk) P.afk = 0; const e = DE.apply(S, seat(), m); if (e) toast(e, 'err'); else commit(); return; }
+    if (onServer()) { NET.actN++; gameSend({ t: 'mv', n: NET.actN, m }); return; }
     NET.actN++; ss.set('de-actn', NET.actN);
     NET.acts.push({ n: NET.actN, a: m }); if (NET.acts.length > 6) NET.acts.shift();
     setPres({ act: NET.acts });
   }
   let botNext = 0;
   function isAuto(pi) {
-    const P = S.p[pi]; if (!P) return false; if (P.bot) return true;
+    const P = S.p[pi]; if (!P) return false; if (P.bot || P.afk) return true;
     if (mode === 'local') return P.id !== myPid;
     if (P.id === myPid) return false;
     return !!P.away && Date.now() - (NET.lastSeen[P.id] || 0) > (S.qp ? QPC.dropTakeoverSec * 1000 : 20000);
@@ -866,6 +981,8 @@
     else txt = esc(S.p[S.turn].n) + '’s turn ' + pips;
     if (S.ph === 'play' && S.dir === -1) txt += ' <span title="Turn order is reversed">↺</span>';
     if (me < 0) txt = 'Watching · ' + txt;
+    if (me >= 0 && S.p[me].afk && S.ph === 'play') txt = 'A bot is playing for you. Play any card to take back over.';
+    const at = afkTarget(); if (at >= 0) txt += ` <button class="afk" data-afk="${esc(S.p[at].id)}">Let a bot play for ${esc(S.p[at].n)}</button>`;
     st.innerHTML = txt;
     $('#bEnd').style.display = freeTurn() ? '' : 'none';
     $('#bEnd').classList.toggle('gold', freeTurn() && S.plays >= 3); $('#bEnd').classList.toggle('pri', !(freeTurn() && S.plays >= 3));
@@ -909,6 +1026,13 @@
   }
   let lastOver = '';
   let winHidden = false;   // set by "Look at the table"; the Results button brings the panel back
+  // Quick Play: play again with the people still at the table. On a server game everyone votes and it starts once
+  // they all have (or 15 s after the first vote); on a hosted game the host starts it for whoever is still here.
+  function againBtn() {
+    if (!S || !S.qp || S.ph !== 'over' || seat() < 0) return '';
+    if (onServer()) { const A = S.again, mine = A && A.by.includes(myPid); const n = A ? A.by.length : 0; return `<button class="pri" id="bSame" ${mine ? 'disabled' : ''}>${mine ? 'Waiting for the others\u2026 (' + n + ')' : 'Play again with this table' + (n ? ' (' + n + ' in)' : '')}</button>`; }
+    return mode === 'host' ? '<button class="pri" id="bSame">Play again with this table</button>' : '';
+  }
   function renderWin() {
     const box = $('#win');
     $('#bRes').style.display = S.ph === 'over' && winHidden ? '' : 'none';
@@ -918,7 +1042,7 @@
     const ok = S.code + ':' + S.win + ':' + (S.log.length ? S.log[S.log.length - 1].n : 0);
     if (ok !== lastOver) { lastOver = ok; if (window.ADS) ADS.gameOver(); }
     $('#winIn').innerHTML = `<h1>${S.win === me ? 'You win!' : esc(W.n) + ' wins!'}</h1><p class="tag" style="margin:0">Three complete sets: ${fullColors(W).map(c => COL[c].n).join(', ')}.</p>
-      <div class="row">${S.qp ? '<button class="pri" id="bQpAgain">Find another game</button>' : isHost() ? '<button class="pri" id="bAgain">Play again</button>' : '<p class="note">Waiting for the host to start another game.</p>'}<button id="bLook">${box.classList.contains('vs') ? 'Table' : 'Look at the table'}</button><button id="bQuit">Leave</button></div>`;
+      <div class="row">${S.qp ? againBtn() + '<button class="' + (againBtn() ? '' : 'pri') + '" id="bQpAgain">Find another game</button>' : isHost() ? '<button class="pri" id="bAgain">Play again</button>' : '<p class="note">Waiting for the host to start another game.</p>'}<button id="bLook">${box.classList.contains('vs') ? 'Table' : 'Look at the table'}</button><button id="bQuit">Leave</button></div>`;
     // the winner's victory screen, layered over the panel; none, or an unknown id, leaves the default panel as is
     const vk = ok + ':' + (W.vs || '');
     if (box.dataset.vk !== vk) {
@@ -1093,6 +1217,7 @@
     $('#bMine').onclick = () => viewPlayer(seat());
     $('#chips').onclick = e => { const b = e.target.closest('.chip'); if (b) viewPlayer(+b.dataset.p); };
     $('#hand').onclick = e => { const b = e.target.closest('.hc'); if (b) onHandCard(+b.dataset.id); };
+    $('#status').onclick = e => { const b = e.target.closest('[data-afk]'); if (b) { b.disabled = true; askAfk(b.dataset.afk); } };
     $('#bRules').onclick = $('#bRules2').onclick = showRules; $('#bLog').onclick = showHistory;
     const cam = $('#bCam'); cam.setAttribute('aria-checked', SCENE.auto !== false); cam.onclick = () => { const v = !SCENE.auto; SCENE.setAuto(v); cam.setAttribute('aria-checked', v); toast(v ? 'Camera follows the action' : 'Camera is yours: drag to orbit, scroll to zoom'); };
     const snd = $('#bSnd'); snd.setAttribute('aria-checked', SND.on); snd.onclick = () => { SND.on = !SND.on; ls.set('de-snd', SND.on ? '1' : '0'); snd.setAttribute('aria-checked', SND.on); SND.ensure(); SND.play('tap'); };
@@ -1100,6 +1225,11 @@
       const id = e.target.id;
       if ((id === 'bAgain' || id === 'bQuit' || id === 'bQpAgain') && window.ADS) await ADS.breakpoint();
       if (id === 'bQpAgain') { await leave(); startQuickPlay(); return; }   // natural break: at most one full-screen ad
+      if (id === 'bSame' && S && S.qp && S.ph === 'over') {
+        if (onServer()) { gameSend({ t: 'again' }); e.target.disabled = true; return; }
+        if (mode === 'host') { S.ph = 'lobby'; S.p = S.p.filter(P => (P.bot && !P.left) || P.id === myPid || NET.peers.some(x => x.presence.pid === P.id)); S.p.forEach(P => { P.h = []; P.b = []; P.s = []; P.afk = 0; }); S.deck = []; S.disc = []; S.pend = null; S.win = -1; S.roll = null; S.turn = 0; S.plays = 0; prevHand = new Set(); winHidden = false; qpFillAndStart(true); }
+        return;
+      }
       if (id === 'bAgain' && isHost() && S && S.ph === 'over') {
         if (mode === 'local') { prevHand = new Set(); DE.start(S); commit(); }
         else { S.ph = 'lobby'; S.p.forEach(P => { P.h = []; P.b = []; P.s = []; }); S.deck = []; S.disc = []; S.pend = null; S.win = -1; S.roll = null; S.turn = 0; S.plays = 0; prevHand = new Set(); commit(); }
@@ -1363,21 +1493,25 @@
   }
   async function qpJoin(q, m) {
     q.phase = 'join'; q.joinAt = Date.now(); q.host = m.host; code = m.code; lastLogN = 0; prevHand = new Set();
-    if (m.host) {
+    if (m.game && window.DE_SRV && DE_SRV.games) {
+      // the server runs this game; the room is still joined for chat, emotes and the Locker looks
+      mode = 'client'; S = null; gameOpen(m.game.gid, m.game.tok); await joinNet(code); render();
+    } else if (m.host) {
       mode = 'host'; S = DE.newGame(code, myPid); S.qp = { ids: m.ids.slice(0, 5) }; DE.addPlayer(S, myPid, myName, myHue, 0, myAv); dressMe(S.p[0]);
       await joinNet(code); setPres({ st: null }); commit();
     } else { mode = 'client'; S = null; await joinNet(code); render(); }
     SND.play('go');
   }
   async function qpRequeue(msg) {
+    gameClose();
     const old = qp; if (old && old.h) old.h.cancel(); qp = null;
     if (mode === 'host' || mode === 'client') await leaveNet();
     startQuickPlay(msg);
   }
   // Host of a matched room: once everyone arrives (or after a short grace), fill the empty seats with bots and deal.
-  function qpFillAndStart() {
+  function qpFillAndStart(again) {
     const humans = S.p.filter(P => !P.bot);
-    if (humans.length < 2) return qpRequeue('The other player didn\u2019t make it. Searching again\u2026');
+    if (humans.length < 2 && !again) return qpRequeue('The other player didn\u2019t make it. Searching again\u2026');
     const names = DE.shuffle(BOTS.filter(n => !S.p.some(P => P.n === n)));
     while (S.p.length < Math.max(QPC.tableSize, humans.length)) {
       const hu = HUES.find(h => !S.p.some(P => P.hu === h)); const id = 'bot' + rid(5);
@@ -1450,9 +1584,11 @@
     if (window.STATS && S && (S.ph === 'play' || S.ph === 'roll') && seat() >= 0) STATS.quit(S);
     // Leaving a running Quick Play game: a bot takes the seat. Tell the room first, then go.
     if (S && S.qp && (S.ph === 'play' || S.ph === 'roll') && (mode === 'host' || mode === 'client') && seat() >= 0) {
-      if (mode === 'host') { if (botTakeover(myPid)) commit(); } else setPres({ quit: code });
+      if (onServer()) gameSend({ t: 'quit' });
+      else if (mode === 'host') { if (botTakeover(myPid)) commit(); } else setPres({ quit: code });
       await new Promise(r => setTimeout(r, 600));
     }
+    gameClose();
     if (mode === 'host' || mode === 'client') await leaveNet();
     mode = 'menu'; S = null; code = null; ls.set('de-last-room', '');
     try { history.replaceState(null, '', location.pathname); } catch (e) { try { location.hash = ''; } catch (e2) { } }

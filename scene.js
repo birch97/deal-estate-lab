@@ -364,7 +364,16 @@
   }
 
   let frameErr = 0;
-  function frame(time) { try { frameInner(time); } catch (e) { if (frameErr++ < 3) console.error('frame', e); } }
+  // When nothing is moving (no card, coin, confetti or die in flight, camera settled, nobody touching the screen)
+  // the table is drawn at about 30 frames a second instead of every screen refresh: the avatars and the spinning
+  // coin still move smoothly, and phones stay cooler and last longer. Anything that moves brings it back at once.
+  let quiet = false, lastDraw = 0;
+  function frame(time) {
+    const now = typeof time === 'number' ? time : performance.now();
+    if (quiet && now - lastDraw < 31) return;
+    lastDraw = now;
+    try { frameInner(time); } catch (e) { if (frameErr++ < 3) console.error('frame', e); }
+  }
   function frameInner(time) {
     // Step time by the display's frame timestamps rather than when this code happens to run: steadier on 120 Hz screens.
     const now = typeof time === 'number' ? time : performance.now();
@@ -447,6 +456,16 @@
     const off = (hudIn.bot - hudIn.top) / 2;
     if (Math.abs(off) > 0.5) cam.setViewOffset(vw, vh, 0, off, vw, vh); else if (cam.view && cam.view.enabled) cam.clearViewOffset();
     R.render(scene, cam);
+    const camMoving = Object.values(camV).some(v => Math.abs(v) > 0.002);
+    quiet = idle && !camMoving && !fx.length && !spin && !held && !Object.keys(dice).length && !cardMeshes.some(m => m.userData.tw);
+  }
+  // A hidden card turned out to be a different card than the one drawn there (the server keeps hands secret):
+  // swap the two cards' places on the table at once, so the right one flies from where it really was.
+  function swapCards(a, b) {
+    const A = cardMeshes[a], B = cardMeshes[b]; if (!A || !B || a === b) return;
+    const p = A.position.clone(), q = A.quaternion.clone(), v = A.visible, k = A.userData.key, tw = A.userData.tw, h = A.userData.hide;
+    A.position.copy(B.position); A.quaternion.copy(B.quaternion); A.visible = B.visible; A.userData.key = B.userData.key; A.userData.tw = B.userData.tw; A.userData.hide = B.userData.hide;
+    B.position.copy(p); B.quaternion.copy(q); B.visible = v; B.userData.key = k; B.userData.tw = tw; B.userData.hide = h;
   }
 
   // ---------- dice ----------
@@ -503,5 +522,5 @@
   function react(pi, k) { const A = avs[pi]; if (A) A.a.react(k, clock.elapsedTime); }
   function emote(pi, id) { const A = avs[pi]; return !!(A && A.a.emote && A.a.emote(id, clock.elapsedTime)); }
   function renderer() { return R; }
-  window.SCENE = { renderer, react, emote, setTable, setPaused(v) { paused = !!v; if (!v) lastT = -1; }, get tableId() { return tableId; }, rollDie, clearDice, setMenu(v) { menu = v; }, init, layout, focus, setFocus, setAuto, burst, coins, get auto() { return auto; } };
+  window.SCENE = { renderer, react, emote, setTable, setPaused(v) { paused = !!v; if (!v) lastT = -1; }, get tableId() { return tableId; }, rollDie, clearDice, swapCards, wake() { quiet = false; }, setMenu(v) { menu = v; }, init, layout, focus, setFocus, setAuto, burst, coins, get auto() { return auto; } };
 })();

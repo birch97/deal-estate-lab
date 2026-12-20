@@ -581,6 +581,7 @@ body:not(.ingame)>#toasts{top:auto!important;bottom:calc(var(--sab,0px) + var(--
 </script>
 <!-- Bump ?v= on every release so browsers fetch the new game files instead of a cached copy. -->
 <script src="config.js?v=20261220lab4"></script>
+<script src="server-pick.js?v=20261220lab4"></script>
 <script>
 // Lab build marker: a small corner tag so testers know they are on the test copy.
 document.addEventListener('DOMContentLoaded', () => { if (!(window.DE_CONFIG || {}).lab) return; const t = document.createElement('div'); t.id = 'labTag'; t.textContent = 'LAB \u00b7 test cards + locker'; t.style.cssText = 'position:fixed;left:50%;bottom:calc(4px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;pointer-events:none;font:700 10px/1 system-ui,sans-serif;letter-spacing:.08em;color:#1b1b1b;background:#f4c860;padding:3px 8px;border-radius:9px;opacity:.85'; document.body.appendChild(t); });
@@ -595,12 +596,17 @@ document.addEventListener('DOMContentLoaded', () => { if (!(window.DE_CONFIG || 
 <script>
 {
   const s = document.createElement('script');
-  s.src = 'vendor/three.min.js';
+  // the small build of three.js with only what the game uses (scripts/build-three.mjs); the full one if it fails
+  s.src = 'vendor/three.lab.min.js?v=r158a';
   // load in order: three, then the game's 3D and UI files
   const chain = ['art.js', 'avatars.js', 'cosmetics.js', 'victory.js', 'scene.js', 'locker.js', 'profile.js', 'app.js'];
   const next = () => { const f = chain.shift(); if (!f) return; const e = document.createElement('script'); e.src = f + '?v=20261220lab6'; e.onload = next; document.body.appendChild(e); };
   s.onload = next;
-  s.onerror = () => { document.getElementById('loadmsg').textContent = 'Could not load the 3D engine. Please restart the game.'; };
+  s.onerror = () => {
+    const f = document.createElement('script'); f.src = 'vendor/three.min.js'; f.onload = next;
+    f.onerror = () => { document.getElementById('loadmsg').textContent = 'Could not load the 3D engine. Please restart the game.'; };
+    document.body.appendChild(f);
+  };
   document.body.appendChild(s);
 }
 </script>

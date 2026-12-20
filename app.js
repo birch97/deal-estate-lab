@@ -12,21 +12,47 @@
   const rid = n => { const a = 'abcdefghijkmnpqrstuvwxyz23456789'; let s = ''; for (let i = 0; i < n; i++) s += a[Math.random() * a.length | 0]; return s; };
   const hsl = h => 'hsl(' + (h | 0) + ' 72% 52%)';
   const money = v => '$' + v + 'M';
-  // Player names are the only text players share. Keep them clean (App Store guideline 1.2).
-  const BADW = /(f+u+c+k|sh[i1]+t|b[i1]+tch|c+u+n+t|d[i1]+ck|c[o0]ck|pu+ss+y|wh[o0]re|sl+u+t|n[i1]+gg|f+a+g|r+e+t+a+r+d|ass+h|bastard|porn|rape|nazi|hitler|kys|tits|penis|vagina)/i;
-  const cleanName = n => { n = String(n || '').replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 14); return !n ? 'Player' : BADW.test(n.replace(/[\s._\-*0-9]/g, '') ) || BADW.test(n) ? 'Player' : n; };
+  // Name and chat filter (App Store guideline 1.2). Words are checked one at a time so real names that only contain
+  // a bad word (Hancock, Dickens, Grapefruit, Scunthorpe) stay as they are. Roots that are never part of a normal
+  // word are also caught inside longer words, and letters spaced out ("f u c k") or swapped for digits count too.
+  const BAD_IN = /(f+u+c+k|n[i1]+gg|b[i1]+tch|wh[o0]re|p[o0]rn|h[i1]tl[e3]r|bastard|vagina|penis|r+e+t+a+r+d)/;
+  const BAD_WORD = /^(sh[i1]+t+(s|ty|ter|head|face|hole)?|d[i1]+ck(s|head|face|hole)?|c[o0]ck(s|sucker)?|c+u+n+t+(s|y)?|pu+ss+(y|ies)|sl+u+t+(s|ty)?|f+a+g+(s|got|gots|gy)?|rap(e|ed|es|ist|ists)|t[i1]ts?|t[i1]tt(y|ies)|ass+(es|hole|holes|hat|face|wipe)?|kys|naz[i1]s?|twat(s)?|wank(er|ers)?)$/;
+  const LEET = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's', '!': 'i' };
+  const words = t => {
+    const low = String(t).toLowerCase().replace(/[0134578@$!]/g, c => LEET[c]);
+    const ws = low.split(/[^a-z\u00c0-\u024f]+/).filter(Boolean);
+    // runs of single letters ("f u c k", "d.i.c.k") are read as one word
+    const out = []; let run = '';
+    ws.forEach(w => { if (w.length === 1) run += w; else { if (run.length > 1) out.push(run); run = ''; out.push(w); } });
+    if (run.length > 1) out.push(run);
+    return out;
+  };
+  const isBadWord = w => BAD_WORD.test(w) || BAD_IN.test(w);
+  // letters spelled out one by one are deliberate, so there a bad word counts anywhere in the run
+  const BAD_ANY = new RegExp(BAD_WORD.source.slice(1, -1));
+  const hasBad = t => words(t).some(isBadWord) || BAD_IN.test(String(t).toLowerCase().replace(/[\s._\-*]/g, '').replace(/[0134578@$!]/g, c => LEET[c]));
+  // Player names are the only text players share. Keep them clean.
+  const cleanName = n => { n = String(n || '').replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 14); return !n || hasBad(n) ? 'Player' : n; };
   const kicked = new Set();
-  // Chat text: same word list. A flagged word (also spelled with dots, digits or spaces between letters) becomes asterisks.
-  const SEP = /[\s._\-*0-9]/g;
+  // Chat text: same word list. A flagged word, or letters spaced out to spell one, becomes asterisks.
   const cleanChat = t => {
-    t = String(t || '').replace(/[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩﻿]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
-    t = t.replace(/(?:^|\b)(?:\S[\s._*-]+){2,}\S(?=\s|$)/g, m => BADW.test(m.replace(SEP, '')) && m.replace(SEP, '').length <= 12 ? '*'.repeat(m.length) : m);
-    return t.split(/(\s+)/).map(w => BADW.test(w) || BADW.test(w.replace(SEP, '')) ? '*'.repeat(w.length) : w).join('');
+    t = String(t || '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    t = t.replace(/(?:^|\b)(?:\S[\s._*-]+){2,}\S(?=\s|$)/g, m => { const j = m.replace(/[\s._*-]/g, ''); return j.length <= 12 && words(j).some(w => isBadWord(w) || BAD_ANY.test(w)) ? '*'.repeat(m.length) : m; });
+    return t.split(/(\s+)/).map(w => w.trim() && words(w).some(isBadWord) ? '*'.repeat(w.length) : w).join('');
   };
 
   // the lab build saves its games under its own key, so the live game never loads a game with the test cards
   const SAVE_KEY = (window.DE_CONFIG || {}).lab ? 'de-lab-save-' : 'de-save-';
-  let myPid = ss.get('de-pid'); if (!myPid) { myPid = rid(10); ss.set('de-pid', myPid); }
+  // The player id lasts across app restarts (localStorage), so a player whose app was closed gets their seat back.
+  // A second tab open at the same time gets an id of its own, so two tabs never fight over one seat.
+  let myPid = (() => {
+    let tab = ss.get('de-pid'); if (tab) return tab;
+    let id = ls.get('de-pid'); if (!id) { id = rid(10); ls.set('de-pid', id); }
+    let live = null; try { live = JSON.parse(ls.get('de-pid-live') || 'null'); } catch (e) { }
+    if (live && live.id === id && Date.now() - live.t < 4000) { tab = rid(10); ss.set('de-pid', tab); return tab; }
+    return id;
+  })();
+  if (myPid === ls.get('de-pid')) { const beat = () => ls.set('de-pid-live', JSON.stringify({ id: myPid, t: Date.now() })); beat(); setInterval(beat, 1500); addEventListener('pagehide', () => ls.set('de-pid-live', '')); }
   let myName = ls.get('de-name') || '';
   let myHue = +(ls.get('de-hue') || HUES[Math.random() * HUES.length | 0]);
   let myAv = ls.get('de-av') != null ? +ls.get('de-av') : (Math.random() * 5 | 0);
@@ -91,6 +117,7 @@
     clearTimeout(timer); NET.room = r; NET.failed = !r; updateNetNote();
   }
   async function joinNet(c) {
+    ls.set('de-last-room', JSON.stringify({ c, t: Date.now() }));
     let nr = null;
     try { nr = await NET.room.join('de-' + c.toLowerCase()); } catch (e) { nr = null; }
     NET.nr = nr || NET.room; NET.peers = []; NET.joinedAt = Date.now(); NET.hostSeen = Date.now();
@@ -167,8 +194,12 @@
   function yieldHost(st) { mode = 'client'; setPres({ st: null }); receive(JSON.parse(JSON.stringify(st))); }
   function broadcast() {
     let st = S, js = JSON.stringify(st);
-    if (js.length > 3600) { st = Object.assign({}, S, { log: S.log.slice(-3) }); js = JSON.stringify(st); }
-    if (js.length > 3900) { st = Object.assign({}, st, { ack: {} }); }
+    // The public MQTT relays cap a message near 4 KB; the game's own server takes 24 KB (encrypted, so about 17 KB of state).
+    // Trimming drops old log lines first. The move acknowledgements (ack) are never dropped: without them players
+    // keep resending moves, and after a host hand-off the new host could play an old move twice.
+    const cap = window.__cloud ? 16000 : 3700;
+    if (js.length > cap) { st = Object.assign({}, st, { log: S.log.slice(-3) }); js = JSON.stringify(st); }
+    if (js.length > cap) console.warn('game state is ' + js.length + ' characters, over the relay limit');
     setPres({ st });
   }
   setInterval(() => {
@@ -1012,6 +1043,13 @@
     $('#bBots').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); e.currentTarget.click(); } };
     const m = /^#r-([a-z0-9]{4,6})$/i.exec(location.hash || '');
     if (m) { $('#iCode').value = m[1].toUpperCase(); const j = $('#joinHint'); j.style.display = ''; j.textContent = 'You’re invited to room ' + m[1].toUpperCase() + '. Press Join to hop in.'; }
+    // The app was closed in the middle of a game: offer to go back to it (the seat is kept for this player id).
+    if (!m) { let lr = null; try { lr = JSON.parse(ls.get('de-last-room') || 'null'); } catch (e) { }
+      if (lr && /^[A-Z0-9]{4,6}$/.test(lr.c) && Date.now() - lr.t < 3 * 3600e3) setTimeout(async () => {
+        if (mode !== 'menu') return;
+        const v = await pick({ title: 'Back to your game?', sub: 'You were in room ' + lr.c + ' when the game closed. Your seat is kept while the game is running.', buttons: [{ label: 'Rejoin room ' + lr.c, cls: 'pri', value: 1 }], closeLabel: 'Not now' });
+        if (v && mode === 'menu') joinRoom(lr.c); else if (!v) ls.set('de-last-room', '');
+      }, 900); }
     $('#bQuick').onclick = () => startQuickPlay();
     $('#bQpCancel').onclick = () => leave();
     // Searching alone for a while: offer a game with bots now instead of waiting for another player.
@@ -1416,7 +1454,7 @@
       await new Promise(r => setTimeout(r, 600));
     }
     if (mode === 'host' || mode === 'client') await leaveNet();
-    mode = 'menu'; S = null; code = null;
+    mode = 'menu'; S = null; code = null; ls.set('de-last-room', '');
     try { history.replaceState(null, '', location.pathname); } catch (e) { try { location.hash = ''; } catch (e2) { } }
     $('#joinHint').style.display = 'none';
     render();

@@ -18,9 +18,24 @@ const randId = (n, a = 'abcdefghijkmnpqrstuvwxyz23456789') => { const r = crypto
 const send = (ws, o) => { try { ws.send(typeof o === 'string' ? o : JSON.stringify(o)); } catch (e) { } };
 const parse = m => { if (typeof m !== 'string' || m.length > 65536) return null; try { const o = JSON.parse(m); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } };
 
-// Same name filter as the app (App Store guideline 1.2): names are the only text friends see outside a room.
-const BADW = /(f+u+c+k|sh[i1]+t|b[i1]+tch|c+u+n+t|d[i1]+ck|c[o0]ck|pu+ss+y|wh[o0]re|sl+u+t|n[i1]+gg|f+a+g|r+e+t+a+r+d|ass+h|bastard|porn|rape|nazi|hitler|kys|tits|penis|vagina)/i;
-const cleanName = n => { n = String(n || '').replace(/[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩﻿]/g, '').trim().slice(0, 14); return !n ? 'Player' : BADW.test(n.replace(/[\s._\-*0-9]/g, '')) || BADW.test(n) ? 'Player' : n; };
+// Name filter, the same as the app's (App Store guideline 1.2): names are the only text friends see outside a room. Words are checked one at a time so real names that only contain
+// a bad word (Hancock, Dickens, Grapefruit, Scunthorpe) stay as they are. Roots that are never part of a normal
+// word are also caught inside longer words, and letters spaced out ("f u c k") or swapped for digits count too.
+const BAD_IN = /(f+u+c+k|n[i1]+gg|b[i1]+tch|wh[o0]re|p[o0]rn|h[i1]tl[e3]r|bastard|vagina|penis|r+e+t+a+r+d)/;
+const BAD_WORD = /^(sh[i1]+t+(s|ty|ter|head|face|hole)?|d[i1]+ck(s|head|face|hole)?|c[o0]ck(s|sucker)?|c+u+n+t+(s|y)?|pu+ss+(y|ies)|sl+u+t+(s|ty)?|f+a+g+(s|got|gots|gy)?|rap(e|ed|es|ist|ists)|t[i1]ts?|t[i1]tt(y|ies)|ass+(es|hole|holes|hat|face|wipe)?|kys|naz[i1]s?|twat(s)?|wank(er|ers)?)$/;
+const LEET = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's', '!': 'i' };
+const words = t => {
+  const low = String(t).toLowerCase().replace(/[0134578@$!]/g, c => LEET[c]);
+  const ws = low.split(/[^a-z\u00c0-\u024f]+/).filter(Boolean);
+  // runs of single letters ("f u c k", "d.i.c.k") are read as one word
+  const out = []; let run = '';
+  ws.forEach(w => { if (w.length === 1) run += w; else { if (run.length > 1) out.push(run); run = ''; out.push(w); } });
+  if (run.length > 1) out.push(run);
+  return out;
+};
+const isBadWord = w => BAD_WORD.test(w) || BAD_IN.test(w);
+const hasBad = t => words(t).some(isBadWord) || BAD_IN.test(String(t).toLowerCase().replace(/[\s._\-*]/g, '').replace(/[0134578@$!]/g, c => LEET[c]));
+const cleanName = n => { n = String(n || '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim().slice(0, 14); return !n || hasBad(n) ? 'Player' : n; };
 const cleanHue = h => Math.max(0, Math.min(359, h | 0));
 const cleanAv = a => Math.max(0, Math.min(31, a | 0));
 

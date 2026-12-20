@@ -289,7 +289,8 @@
         if (s.t != null) want['t' + s.t] = { make: () => houseModel(true), p: local(i, lx + 0.2, sl.r0 - (s.k.length - 1) * FAN - 0.25).setY(topY), yaw: seatYaw(i) };
       });
     });
-    Object.keys(bld).forEach(k => { if (!want[k]) { root.remove(bld[k].o); delete bld[k]; } });
+    // free a removed house, hotel or set glow, so a long game doesn't keep adding graphics memory
+    Object.keys(bld).forEach(k => { if (!want[k]) { root.remove(bld[k].o); bld[k].o.traverse(x => { if (x.geometry) x.geometry.dispose(); if (x.material) x.material.dispose(); }); delete bld[k]; } });
     Object.keys(want).forEach(k => {
       const w = want[k];
       if (!bld[k]) { const o = w.make(); o.scale.setScalar(0.01); root.add(o); bld[k] = { o, born: clock.elapsedTime, ring: w.ring }; }
@@ -335,21 +336,26 @@
   function setFocus(pi) { if (pi != null && pi >= 0) wantFocus(pi); }
   function setAuto(v) { auto = v; lastInput = -99; }
 
+  let confGeo = null; const confMat = new Map();
   function burst(pi, color, count) {
     const c = pi >= 0 ? seatCenter(pi).setY(0.6) : V3(0, 1, 0);
     const cols = color ? [color, '#f4c860', '#ffffff'] : ['#e2549a', '#f4cd25', '#63c6ef', '#26985a', '#dc3434', '#f08a24'];
-    const geo = new T.PlaneGeometry(.12, .2);
+    // confetti shares one shape and one material per colour, kept for the next burst
+    const geo = confGeo || (confGeo = new T.PlaneGeometry(.12, .2));
+    const matOf = c => confMat.get(c) || (confMat.set(c, new T.MeshBasicMaterial({ color: c, side: T.DoubleSide })), confMat.get(c));
     for (let i = 0; i < (count || 70); i++) {
-      const m = new T.Mesh(geo, new T.MeshBasicMaterial({ color: cols[i % cols.length], side: T.DoubleSide }));
+      const m = new T.Mesh(geo, matOf(cols[i % cols.length]));
       m.position.copy(c); const a = Math.random() * 6.283, s = 2 + Math.random() * 4;
       m.userData = { v: V3(Math.cos(a) * s * .5, 4 + Math.random() * 5, Math.sin(a) * s * .5), r: V3(Math.random() * 8, Math.random() * 8, 0), life: 2.2 + Math.random() };
       scene.add(m); fx.push(m);
     }
   }
+  let coinGeo = null, coinMat = null;
   function coins(from, to, n) {
     if (reduce) return;
     const a = seatCenter(from).setY(.3), b = seatCenter(to).setY(.3);
-    const geo = new T.CylinderGeometry(.16, .16, .04, 20), mat = new T.MeshStandardMaterial({ color: '#f4c860', metalness: .45, roughness: .3, emissive: '#b07a12', emissiveIntensity: .55 });
+    // one shared shape and material for every flying coin, so money changing hands never adds graphics memory
+    const geo = coinGeo || (coinGeo = new T.CylinderGeometry(.16, .16, .04, 20)), mat = coinMat || (coinMat = new T.MeshStandardMaterial({ color: '#f4c860', metalness: .45, roughness: .3, emissive: '#b07a12', emissiveIntensity: .55 }));
     for (let i = 0; i < Math.min(n || 5, 12); i++) {
       const m = new T.Mesh(geo, mat); m.position.copy(a);
       m.userData = { a, b, t0: clock.elapsedTime + i * 0.08, d: 0.9, coin: 1, life: 99 };

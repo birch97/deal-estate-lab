@@ -1,0 +1,44 @@
+# Deploys the LAB server (worker "deal-estate-lab", apart from the live game's) after the same checks pass on a local
+# copy first, so a broken server never goes live. Then checks the deployed address.
+# Needs two repository secrets (Settings > Secrets and variables > Actions): CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.
+# Without them the job stops at "Check secrets" and nothing is deployed.
+name: Deploy lab server
+on:
+  push:
+    branches: [main]
+    paths: ['server/**', 'engine.js', '.github/workflows/deploy-lab-server.yml']
+  workflow_dispatch:
+concurrency: { group: deploy-lab-server, cancel-in-progress: false }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: server } }
+    env:
+      SERVER_URL: https://deal-estate-lab.dealestateonline.workers.dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Check secrets
+        env:
+          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          A: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$T" ] || [ -z "$A" ]; then echo "::warning::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID to this repository's secrets to deploy the lab server."; exit 1; fi
+      - run: npm ci
+      - name: Test on a local copy before deploying
+        run: |
+          printf 'DEV_AUTH=1\n' > .dev.vars
+          npx wrangler dev --port 8787 --ip 127.0.0.1 > wrangler.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8787/health && break; sleep 1; done
+          node test/smoke.mjs http://127.0.0.1:8787 --dev || { tail -40 wrangler.log; exit 1; }
+          kill %1 || true; rm -f .dev.vars
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy
+      - name: Check the live lab server
+        run: |
+          for i in $(seq 1 20); do curl -sf "$SERVER_URL/health" && break; sleep 3; done
+          node test/smoke.mjs "$SERVER_URL" 2>&1 | tee smoke.log || { grep -E 'FAIL|Error' smoke.log | head -20 | sed 's/^/::error::smoke: /'; exit 1; }

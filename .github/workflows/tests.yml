@@ -1,0 +1,24 @@
+# Runs the rules, card and stats tests, the brand check, and the server's full check against a local copy of the
+# server (wrangler dev), on every pull request and every push to main.
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Rules, cards, stats and brand check
+        run: npm test
+      - name: Server check on a local copy
+        working-directory: server
+        run: |
+          npm ci
+          printf 'DEV_AUTH=1\n' > .dev.vars
+          npx wrangler dev --port 8787 --ip 127.0.0.1 > wrangler.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8787/health && break; sleep 1; done
+          node test/smoke.mjs http://127.0.0.1:8787 --dev || { tail -40 wrangler.log; exit 1; }

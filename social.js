@@ -97,10 +97,13 @@
     prof = p ? { name: p.name, hue: p.hue | 0, av: p.av | 0 } : prof;
     const P = plugin(); if (!P) { fire('err', 'Sign in with Apple is available in the Deal Estate app for iPhone.'); return false; }
     S.busy = true; fire('change');
-    let r; try { r = await P.signIn(); } catch (e) { S.busy = false; fire('change'); if (!/cancel/i.test(String(e && (e.code || e.message)))) fire('err', 'Apple sign-in didn’t go through. Try again.'); return false; }
+    // one-time value: Apple gets its hash, the server gets the value and checks the two match
+    const nonce = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('');
+    const nh = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nonce))), b => b.toString(16).padStart(2, '0')).join('');
+    let r; try { r = await P.signIn({ nonce: nh }); } catch (e) { S.busy = false; fire('change'); if (!/cancel/i.test(String(e && (e.code || e.message)))) fire('err', 'Apple sign-in didn’t go through. Try again.'); return false; }
     if (!r || !r.identityToken) { S.busy = false; fire('change'); return false; }
     if (r.user) ls.set('de-apple-user', r.user);
-    pendingAuth = { t: 'apple', idt: r.identityToken, code: r.authorizationCode || '', prof };
+    pendingAuth = { t: 'apple', idt: r.identityToken, code: r.authorizationCode || '', nonce, prof };
     if (!raw(pendingAuth)) { if (ws) { try { ws.close(); } catch (e) { } ws = null; } connect(); }
     return true;
   };

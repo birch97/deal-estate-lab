@@ -533,7 +533,7 @@
     return new Promise(res => {
       sheetRes = res; sheetKind = o.kind || 'play'; sheetKey = o.key || '';
       const el = $('#sheetIn'); const cancel = o.cancel !== false;
-      let h = '<h2>' + esc(o.title) + '</h2>' + (o.sub ? '<p class="sub">' + esc(o.sub) + '</p>' : '');
+      let h = '<h2>' + esc(o.title) + '</h2>' + (o.subHtml ? '<p class="sub">' + o.subHtml + '</p>' : o.sub ? '<p class="sub">' + esc(o.sub) + '</p>' : '');
       const btns = (o.buttons || []).map((b, i) => `<button data-b="${i}" class="${b.cls || ''}" ${b.disabled ? 'disabled' : ''}><span style="display:inline-flex;align-items:center">${b.dot ? `<i class="sw2" style="background:${b.dot}"></i>` : ''}${esc(b.label)}</span>${b.right ? `<span class="r">${esc(b.right)}</span>` : ''}</button>`).join('');
       if (o.card != null) h += `<div class="sh-body"><div class="sh-card" style="background-image:url(${ART.faceURL(o.card)})"></div><div class="btns">${btns}${o.note ? '<p class="note">' + esc(o.note) + '</p>' : ''}</div></div>`;
       else if (btns) h += `<div class="btns">${btns}</div>`;
@@ -636,11 +636,11 @@
     }
     if (a === 'debt') { const tp = await pickPlayer('Who owes you ' + money(5) + '?', 'They can answer with Nope!'); if (tp != null) send({ k: 'play', id, tp }); return; }
     if (a === 'sly' || a === 'swap') {
-      const cards = []; O.forEach(i => looseCards(i).forEach(c => cards.push({ id: c, label: S.p[i].n, value: { tp: i, tc: c } })));
+      const cards = []; O.forEach(i => looseCards(i).forEach(c => cards.push({ id: c, label: S.p[i].n + ' · ' + COL[DE.setOf(S.p[i], c).c].n, value: { tp: i, tc: c } })));
       const v = await pick({ title: a === 'sly' ? 'Swipe which property?' : 'Which property do you want?', sub: 'Cards in complete sets are safe.', cards }); if (!v) return;
       if (a === 'sly') return send({ k: 'play', id, tp: v.tp, tc: v.tc });
       const mine = looseCards(seat()).map(c => ({ id: c, label: COL[DE.setOf(P, c).c].n, value: c }));
-      const mc = await pick({ title: 'Give which of yours?', sub: S.p[v.tp].n + ' gets it in return.', cards: mine }); if (mc == null) return;
+      const mc = await pick({ title: 'Give which of yours?', sub: 'You get ' + DE.propName(S.p[v.tp], v.tc) + '. ' + S.p[v.tp].n + ' gets yours in return.', cards: mine }); if (mc == null) return;
       return send({ k: 'play', id, tp: v.tp, tc: v.tc, mc });
     }
     if (a === 'brk') {
@@ -677,27 +677,33 @@
     if (sheetKind === 'resp' && sheetKey === key) return;
     respond(w, key);
   }
+  // "● Rome (Red)": the card's name with a dot in its set's colour and the colour named, for the Swipe / Swap prompts.
+  function propChip(p, id) {
+    const st = DE.setOf(p, id), d = D[id];
+    if (!st) return '<b>' + esc(cardName(id)) + '</b>';
+    return '<span class="pchip"><i style="background:' + COL[st.c].hex + '"></i><b>' + esc(cardName(id)) + '</b> <span>(' + (d.t === 'w' ? 'as ' : '') + esc(COL[st.c].n) + ')</span></span>';
+  }
   async function respond(w, key) {
     const pd = S.pend, t = w.t, P = myP(), A = S.p[pd.by];
     const nopes = P.h.filter(id => D[id].t === 'a' && D[id].a === 'no').length;
     const what = pd.k === 'pay' ? (D[pd.card].t === 'r' ? COL[pd.c].n + ' rent' : D[pd.card].a === 'bday' ? 'Party Time!' : 'Collect Debt') : DE.PEND_WORD[pd.k];
-    let title, sub, ok;
+    let title, sub, subHtml, ok;
     if (t.turn === 't') {
       if (pd.k === 'pay') { title = A.n + ' wants ' + money(t.amt); sub = 'For ' + what + (t.n ? '. Your Nope! was Noped back.' : '.'); ok = payables(P).length ? 'Choose cards to pay' : 'Pay nothing (you have no assets)'; }
-      if (pd.k === 'sly') { title = A.n + ' is swiping your ' + cardName(pd.tc); ok = 'Let it go'; }
-      if (pd.k === 'swap') { title = A.n + ' wants to swap'; sub = 'Their ' + cardName(pd.mc) + ' for your ' + cardName(pd.tc) + '.'; ok = 'Accept the swap'; }
+      if (pd.k === 'sly') { title = A.n + ' is swiping your ' + cardName(pd.tc); subHtml = 'Your ' + propChip(P, pd.tc) + ' goes to ' + esc(A.n) + '.'; ok = 'Let it go'; }
+      if (pd.k === 'swap') { title = A.n + ' wants to swap'; subHtml = 'Their ' + propChip(A, pd.mc) + ' for your ' + propChip(P, pd.tc) + '.'; ok = 'Accept the swap'; }
       if (pd.k === 'brk') { title = 'Hostile Takeover!'; sub = A.n + ' wants your complete ' + COL[pd.c].n + ' set.'; ok = 'Hand it over'; }
       if (pd.k === 'pick') { title = A.n + ' is picking your pocket'; sub = 'They take one random card from your hand.'; ok = 'Let it go'; }
       if (pd.k === 'hswap') { title = 'Hand Swap!'; sub = A.n + ' wants to trade their ' + A.h.length + ' card' + (A.h.length === 1 ? '' : 's') + ' for your ' + P.h.length + '.'; ok = 'Swap hands'; }
       if (pd.k === 'skip') { title = A.n + ' is skipping you'; sub = 'You lose your next turn.'; ok = 'Accept the skip'; }
-      if (t.n && pd.k !== 'pay') sub = (sub ? sub + ' ' : '') + 'Your Nope! was Noped back.';
+      if (t.n && pd.k !== 'pay') { if (subHtml) subHtml += ' Your Nope! was Noped back.'; else sub = (sub ? sub + ' ' : '') + 'Your Nope! was Noped back.'; }
     } else {
       title = S.p[t.p].n + ' said Nope!'; sub = 'They blocked your ' + what + '. Nope them back, or let it go.'; ok = 'Let it go';
     }
     const bs = [];
     if (nopes) bs.push({ label: 'Play Nope!', right: nopes + ' in hand', cls: 'pri', value: 'no' });
     bs.push({ label: ok, value: 'ok' });
-    const v = await pick({ kind: 'resp', key, title, sub, card: pd.card, buttons: bs, cancel: false });
+    const v = await pick({ kind: 'resp', key, title, sub, subHtml, card: pd.card, buttons: bs, cancel: false });
     if (!v) return;
     if (v === 'no') return send({ k: 'no', tgi: w.tgi });
     if (t.turn === 't' && pd.k === 'pay' && payables(P).length) {
@@ -1362,9 +1368,8 @@
     let players = q.players || [], msg, note = q.note || '', num = '';
     if (q.phase === 'count') {
       const left = Math.max(0, q.endsAt - Date.now()), sec = Math.ceil(left / 1000);
-      num = String(sec); msg = (players.length > 1 ? (players.length - 1) + ' player' + (players.length > 2 ? 's' : '') + ' found' : 'Player found') + '. Starting in ' + sec + '\u2026';
-      arc.style.strokeDashoffset = String(C * (1 - Math.min(1, left / (QPC.countdownSec * 1000))));
-      ring.classList.remove('search');
+      num = String(sec); msg = (players.length > 1 ? (players.length - 1) + ' player' + (players.length > 2 ? 's' : '') + ' found' : 'Player found') + '.\nStarting in ' + sec + '\u2026';   // two fixed lines, so the layout doesn't jump as the digits change
+      ring.classList.remove('search'); qpArcLoop();
       if (!note) note = players.length < QPC.tableSize ? 'Bots fill the empty seats. Anyone else who joins now resets the timer.' : 'Table full!';
     } else if (q.phase === 'join' || (S && S.qp)) {
       msg = 'Starting game\u2026'; ring.classList.add('search'); arc.style.strokeDashoffset = '0';
@@ -1380,9 +1385,23 @@
     const offerBots = q.phase === 'search' && mode === 'qp' && Date.now() - (q.t0 || Date.now()) >= QPC.botsAfterSec * 1000;
     const empty = offerBots ? 0 : Math.max(0, QPC.tableSize - players.length);
     for (let i = 0; i < empty; i++) rows.push(`<li class="empty"><i class="avi" style="display:block"></i><span>${q.phase === 'count' || q.phase === 'join' ? 'Bot (if no one joins)' : 'Searching\u2026'}</span></li>`);
-    $('#qpPlayers').innerHTML = rows.join('');
+    // only touch the list when it changed: rebuilding the avatars every tick made them (and the ring) flicker on iPhone
+    const list = $('#qpPlayers'), html = rows.join(''); if (list.dataset.h !== html) { list.innerHTML = html; list.dataset.h = html; }
     $('#bQpCancel').style.display = q.phase === 'join' ? 'none' : '';
     $('#bQpBots').hidden = !offerBots;
+  }
+  // The countdown ring drains smoothly every frame while the countdown screen is up (no CSS transition chasing ticks).
+  let qpArcRaf = 0;
+  function qpArcLoop() {
+    if (qpArcRaf) return;
+    const C = 364.4, arc = $('#qpArc');
+    const step = () => {
+      if (!qp || qp.phase !== 'count' || $('#qp').style.display === 'none') { qpArcRaf = 0; return; }
+      const left = Math.max(0, qp.endsAt - Date.now());
+      arc.style.strokeDashoffset = (C * (1 - Math.min(1, left / (QPC.countdownSec * 1000)))).toFixed(1);
+      qpArcRaf = requestAnimationFrame(step);
+    };
+    step();
   }
   // the searching timer ticks once a second
   setInterval(() => { if (qp && qp.phase === 'search' && mode === 'qp') renderQp(); }, 1000);

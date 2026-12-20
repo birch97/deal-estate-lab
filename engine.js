@@ -77,6 +77,12 @@
     if (d.t === 'r') return d.multi ? 'Any-color Rent' : COL[d.cs[0]].n + '/' + COL[d.cs[1]].n + ' Rent';
     return ACT[d.a].n;
   }
+  // A property as it sits on someone's table, with its colour: "Rome (Red)", or "Red/Yellow Wild (as Red)" for a wild.
+  function propName(p, id) {
+    const st = p && setOf(p, id), d = D[id];
+    if (!st || (d.t !== 'p' && d.t !== 'w')) return cardName(id);
+    return cardName(id) + ' (' + (d.t === 'w' ? 'as ' : '') + COL[st.c].n + ')';
+  }
 
   // ---------- helpers ----------
   function shuffle(a, rnd) { rnd = rnd || Math.random; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -367,7 +373,7 @@
       const tc = m.tc | 0; if (!setOf(T, tc) || inFullSet(T, tc)) return 'Pick a property not in a complete set';
       discard(); S.plays++;
       S.pend = { k: 'sly', by: pi, card: id, tc, tg: [{ p: tp, n: 0, turn: 't', done: 0 }] };
-      log(S, P.n + ' tries to Swipe ' + cardName(tc) + ' from ' + T.n, pi, 'sly');
+      log(S, P.n + ' tries to Swipe ' + propName(T, tc) + ' from ' + T.n, pi, 'sly');
       return null;
     }
     if (a === 'swap') {
@@ -377,7 +383,7 @@
       if (!setOf(P, mc) || inFullSet(P, mc)) return 'Pick your property not in a complete set';
       discard(); S.plays++;
       S.pend = { k: 'swap', by: pi, card: id, tc, mc, tg: [{ p: tp, n: 0, turn: 't', done: 0 }] };
-      log(S, P.n + ' offers a Swap: ' + cardName(mc) + ' for ' + T.n + '’s ' + cardName(tc), pi, 'swap');
+      log(S, P.n + ' offers a Swap: ' + propName(P, mc) + ' for ' + T.n + '’s ' + propName(T, tc), pi, 'swap');
       return null;
     }
     if (a === 'brk') {
@@ -474,18 +480,18 @@
     }
     if (pd.k === 'sly') {
       if (!setOf(T, pd.tc) || inFullSet(T, pd.tc)) { log(S, 'The Swipe fizzles', t.p, 'cancel'); return null; }
-      const c = setOf(T, pd.tc).c; removeCard(T, pd.tc); normalize(T);
+      const c = setOf(T, pd.tc).c, tcN = propName(T, pd.tc); removeCard(T, pd.tc); normalize(T);
       addProp(A, pd.tc, D[pd.tc].cs ? (D[pd.tc].cs.includes(c) ? c : bestColor(A, pd.tc)) : D[pd.tc].c);
-      log(S, A.n + ' swipes ' + cardName(pd.tc) + ' from ' + T.n, pd.by, 'stole'); kAdd(S, A, 3, 1);
+      log(S, A.n + ' swipes ' + tcN + ' from ' + T.n, pd.by, 'stole'); kAdd(S, A, 3, 1);
       return null;
     }
     if (pd.k === 'swap') {
       if (!setOf(T, pd.tc) || inFullSet(T, pd.tc) || !setOf(A, pd.mc) || inFullSet(A, pd.mc)) { log(S, 'The Swap fizzles', t.p, 'cancel'); return null; }
-      const tcC = setOf(T, pd.tc).c, mcC = setOf(A, pd.mc).c;
+      const tcC = setOf(T, pd.tc).c, mcC = setOf(A, pd.mc).c, tcN = propName(T, pd.tc), mcN = propName(A, pd.mc);
       removeCard(T, pd.tc); removeCard(A, pd.mc); normalize(T); normalize(A);
       addProp(A, pd.tc, D[pd.tc].cs ? (D[pd.tc].cs.includes(tcC) ? tcC : bestColor(A, pd.tc)) : D[pd.tc].c);
       addProp(T, pd.mc, D[pd.mc].cs ? (D[pd.mc].cs.includes(mcC) ? mcC : bestColor(T, pd.mc)) : D[pd.mc].c);
-      log(S, A.n + ' and ' + T.n + ' swap properties', pd.by, 'stole'); kAdd(S, A, 3, 1);
+      log(S, A.n + ' swaps ' + mcN + ' for ' + T.n + '’s ' + tcN, pd.by, 'stole'); kAdd(S, A, 3, 1);
       return null;
     }
     if (pd.k === 'brk') {
@@ -974,7 +980,7 @@
     return { k: 'end', disc: discardPick(S, pi, ctx) };
   }
 
-  const API = { COL, CK, ACT, D, NOBUILD, cardName, shuffle, isFull, fullColors, bankTotal, setOf, inFullSet, rentFor, payables, assetTotal, normalize,
+  const API = { COL, CK, ACT, D, NOBUILD, cardName, propName, shuffle, isFull, fullColors, bankTotal, setOf, inFullSet, rentFor, payables, assetTotal, normalize,
     newGame, addPlayer, freeAvatar, NAV, start, apply, waiting, rollWaiting, botMove, nextSeat, CLASSIC, choosePay, PEND_WORD, LV, botLevel, easyMove, _CFG: CFG };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.DE = API;
 })(typeof window !== 'undefined' ? window : globalThis);

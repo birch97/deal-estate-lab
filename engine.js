@@ -190,8 +190,9 @@
   function start(S) {
     if (S.ph !== 'lobby' && S.ph !== 'over') return 'Game already running';
     if (S.p.length < 2) return 'Need at least 2 players';
-    S.p.forEach(p => { p.h = []; p.b = []; p.s = []; });
+    S.p.forEach(p => { p.h = []; p.b = []; p.s = []; p.k = [0, 0, 0, 0, 0]; });
     S.deck = shuffle(D.map(d => d.id)); S.disc = []; S.pend = null; S.win = -1; S.plays = 0;
+    S.gid = Math.random().toString(36).slice(2, 10); S.fp = -1;
     S.ph = 'roll'; S.turn = 0; S.dir = 1; S.skips = {};
     S.roll = { need: S.p.map((_, i) => i), r: {}, round: 1, tie: [] };
     log(S, 'New game! Roll the die to see who goes first', -1, 'start');
@@ -214,7 +215,7 @@
       } else {
         const w = top[0];
         S.p.forEach((p, i) => draw(S, i, 5));
-        S.ph = 'play'; S.turn = w; S.roll = null;
+        S.ph = 'play'; S.turn = w; S.roll = null; S.fp = w;
         log(S, S.p[w].n + ' rolled highest and goes first!', w, 'first', hi);
         beginTurn(S);
       }
@@ -223,10 +224,13 @@
   }
   function rollWaiting(S) { return S.ph === 'roll' && S.roll ? S.roll.need.filter(i => S.roll.r[i] == null) : []; }
   function beginTurn(S) {
-    const p = S.p[S.turn]; S.plays = 0;
+    const p = S.p[S.turn]; S.plays = 0; kAdd(S, p, 0, 1);
     const n = draw(S, S.turn, p.h.length ? 2 : 5);
     log(S, p.n + ' draws ' + n, S.turn, 'turn');
   }
+  // per-seat stat counters for the profile stats: [turns, collected $M, paid $M, steals, nopes]
+  // bot simulations (S._sim) share these arrays with the real game, so they never count
+  function kAdd(S, p, i, v) { if (!p || S._sim) return; if (!Array.isArray(p.k)) p.k = [0, 0, 0, 0, 0]; p.k[i] += v; }
   function checkWin(S) {
     if (S.ph !== 'play') return;
     const order = S.p.map((_, i) => (S.turn + i) % S.p.length);
@@ -432,7 +436,7 @@
       const nid = P.h.find(id => D[id].t === 'a' && D[id].a === 'no');
       if (nid == null) return 'You have no Nope! card';
       P.h.splice(P.h.indexOf(nid), 1); S.disc.push(nid);
-      t.n++; t.turn = t.turn === 't' ? 'a' : 't';
+      t.n++; t.turn = t.turn === 't' ? 'a' : 't'; kAdd(S, P, 4, 1);
       log(S, P.n + ' says Nope!' + (t.n > 1 ? ' (again!)' : ''), pi, 'no');
       return null;
     }
@@ -464,7 +468,7 @@
         if (where === 'b' || where === 'bh' || where === 'bt') A.b.push(id);
         else if (where === 's') A.s.push({ c: bestColor(A, id), k: [id], h: null, t: null });
       });
-      normalize(T); normalize(A);
+      normalize(T); normalize(A); if (sum) { kAdd(S, A, 1, sum); kAdd(S, T, 2, sum); }
       log(S, T.n + (ids.length ? ' pays $' + sum + 'M to ' + A.n : ' has nothing to pay ' + A.n), t.p, 'paid', pd.by);
       return null;
     }
@@ -472,7 +476,7 @@
       if (!setOf(T, pd.tc) || inFullSet(T, pd.tc)) { log(S, 'The Swipe fizzles', t.p, 'cancel'); return null; }
       const c = setOf(T, pd.tc).c; removeCard(T, pd.tc); normalize(T);
       addProp(A, pd.tc, D[pd.tc].cs ? (D[pd.tc].cs.includes(c) ? c : bestColor(A, pd.tc)) : D[pd.tc].c);
-      log(S, A.n + ' swipes ' + cardName(pd.tc) + ' from ' + T.n, pd.by, 'stole');
+      log(S, A.n + ' swipes ' + cardName(pd.tc) + ' from ' + T.n, pd.by, 'stole'); kAdd(S, A, 3, 1);
       return null;
     }
     if (pd.k === 'swap') {
@@ -481,14 +485,14 @@
       removeCard(T, pd.tc); removeCard(A, pd.mc); normalize(T); normalize(A);
       addProp(A, pd.tc, D[pd.tc].cs ? (D[pd.tc].cs.includes(tcC) ? tcC : bestColor(A, pd.tc)) : D[pd.tc].c);
       addProp(T, pd.mc, D[pd.mc].cs ? (D[pd.mc].cs.includes(mcC) ? mcC : bestColor(T, pd.mc)) : D[pd.mc].c);
-      log(S, A.n + ' and ' + T.n + ' swap properties', pd.by, 'stole');
+      log(S, A.n + ' and ' + T.n + ' swap properties', pd.by, 'stole'); kAdd(S, A, 3, 1);
       return null;
     }
     if (pd.k === 'brk') {
       const si = T.s.findIndex(s => s.k.includes(pd.key) && isFull(s));
       if (si < 0) { log(S, 'The takeover fizzles', t.p, 'cancel'); return null; }
       const s = T.s.splice(si, 1)[0]; A.s.push(s); normalize(A); normalize(T);
-      log(S, A.n + ' takes over ' + T.n + '’s ' + COL[s.c].n + ' set!', pd.by, 'stole');
+      log(S, A.n + ' takes over ' + T.n + '’s ' + COL[s.c].n + ' set!', pd.by, 'stole'); kAdd(S, A, 3, 1);
       return null;
     }
     if (pd.k === 'pick') {
@@ -498,7 +502,7 @@
         T.h.splice(Math.floor(Math.random() * T.h.length), 1); A.hx = (A.hx || 0) + 1; return null;
       }
       const id = T.h.splice(Math.floor(Math.random() * T.h.length), 1)[0]; A.h.push(id);
-      log(S, A.n + ' pickpockets a card from ' + T.n, pd.by, 'picked', { c: id, t: t.p });
+      log(S, A.n + ' pickpockets a card from ' + T.n, pd.by, 'picked', { c: id, t: t.p }); kAdd(S, A, 3, 1);
       return null;
     }
     if (pd.k === 'hswap') {

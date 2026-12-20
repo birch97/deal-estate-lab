@@ -10,7 +10,8 @@
     "ios:open": "npx cap open ios",
     "ios:icons": "npx @capacitor/assets generate --ios --iconBackgroundColor '#0b2230' --splashBackgroundColor '#0b2230'",
     "bots:arena": "node scripts/bot-arena.js",
-    "test:cards": "node scripts/test-cards.js"
+    "test:cards": "node scripts/test-cards.js",
+    "test:stats": "node scripts/test-stats.js"
   },
   "dependencies": {
     "@capacitor/core": "9.2.0",

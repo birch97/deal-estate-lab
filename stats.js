@@ -207,7 +207,20 @@
     return JSON.stringify({ app: 'Deal Estate', exported: new Date().toISOString(), games: DB.g, records: DB.eras }, null, 1);
   }
   const pending = () => { load(); return cur && !cur.done ? cur : null; };
+  // Account backup: the whole record as a string, and merging a backup from another device into this one.
+  // Games are matched by id and time, so merging twice never counts a game twice.
+  const dump = () => JSON.stringify(load());
+  function merge(str) {
+    let o = null; try { o = JSON.parse(str); } catch (e) { return 0; }
+    if (!o || !Array.isArray(o.g)) return 0;
+    load(); const have = new Set(DB.g.map(g => g.id + '@' + g.at)); let n = 0;
+    o.g.forEach(g => { if (g && g.id && g.at && !have.has(g.id + '@' + g.at)) { DB.g.push(g); have.add(g.id + '@' + g.at); n++; } });
+    if (Array.isArray(o.eras)) { const he = new Set(DB.eras.map(e => JSON.stringify(e))); o.eras.forEach(e => { if (!he.has(JSON.stringify(e))) DB.eras.push(e); }); }
+    if (o.era) MODES.forEach(m => { DB.era[m] = Math.max(DB.era[m] || 1, o.era[m] || 1); });
+    if (n) { DB.g.sort((a, b) => a.at - b.at); save(); fire(null); }
+    return n;
+  }
 
-  window.STATS = { MODES, MIN_EDGE, SMALL, track, quit, boot, pending, view, activity, form, bests, rivals, rivalGames, history, freshStart, eras, exportData, seasonName,
+  window.STATS = { MODES, MIN_EDGE, SMALL, dump, merge, track, quit, boot, pending, view, activity, form, bests, rivals, rivalGames, history, freshStart, eras, exportData, seasonName,
     era: m => (load().era[m] || 1), all: () => load().g, on: f => { listeners.add(f); return () => listeners.delete(f); } };
 })();

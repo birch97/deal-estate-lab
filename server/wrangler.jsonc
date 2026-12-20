@@ -1,9 +1,11 @@
-// Deal Estate online backend: rooms, Quick Play matchmaking, accounts and friends.
-// Deployed by .github/workflows/deploy-server.yml with the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets.
-// Address: https://deal-estate.dealestateonline.workers.dev
+// Deal Estate LAB backend: rooms, Quick Play matchmaking, server-run Quick Play games, accounts and friends.
+// This is the lab's own server, apart from the live game's (worker "deal-estate"). Deployed by
+// .github/workflows/deploy-lab-server.yml with the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets
+// of this repository. Address: https://deal-estate-lab.dealestateonline.workers.dev
+// Until it is deployed, the lab app keeps using the live server the way it did before (see config.js -> labServer).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "deal-estate",
+  "name": "deal-estate-lab",
   "main": "src/index.js",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
@@ -13,17 +15,24 @@
     "bindings": [
       { "name": "ROOM", "class_name": "Room" },
       { "name": "MATCH", "class_name": "Matchmaker" },
-      { "name": "SOCIAL", "class_name": "Social" }
+      { "name": "SOCIAL", "class_name": "Social" },
+      { "name": "GAME", "class_name": "Game" }
     ]
   },
   // SQLite-backed Durable Objects are the ones the free plan includes.
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Matchmaker", "Social"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Room", "Matchmaker", "Social"] },
+    { "tag": "v2", "new_sqlite_classes": ["Game"] }
+  ],
   "vars": {
     // Who may sign in with Apple: the iOS app's bundle id (and a web Services ID, if one is added later), comma separated.
     "APPLE_CLIENT_IDS": "com.dealestate.game",
     // Quick Play: countdown once two players are matched (5 to 15 s), and seats per table (2 to 5).
     "QP_COUNTDOWN_SEC": "12",
-    "QP_TABLE": "4"
+    "QP_TABLE": "4",
+    // The server runs Quick Play games itself: hands stay hidden and no phone can change the game.
+    "GAMES": "1",
+    "LAB": "1"
   }
   // Optional secrets (wrangler secret put ...): APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY.
   // With them, deleting an account also revokes the app's Sign in with Apple grant (see docs/BACKEND.md).

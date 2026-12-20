@@ -35,7 +35,37 @@ last 10 games, then Stats, Match history, Records & rivals, Friends, Locker, Set
   archives the old record, and CSV / JSON export.
 - `engine.js` keeps per-seat counters in `P.k` (turns, collected, paid, steals, Nopes), a game id `S.gid` and the first
   player `S.fp`. `npm run test:stats` checks the counting rules and the Edge math.
-- Not yet: backing stats up to an account and showing a friend's own stats need a server update (`server/`).
+- Signed in, stats and the Locker back up to your account (`STATS.dump` / `merge`, `backupSync` in `app.js`), so a
+  new device gets them back. Showing a friend's own stats is not built yet.
+
+## Lab server and server-run Quick Play
+
+The lab has its own server, `deal-estate-lab` (see `docs/BACKEND.md`), with separate accounts and friends from the
+live game. `server-pick.js` asks it for `/health` at start-up and uses it only if it answers as the lab; otherwise the
+lab falls back to the live server as before. Add `?liveserver=1` to force the live one.
+
+On the lab server, Quick Play games run on the server (`Game` object): each player only receives their own hand
+(`DE.viewFor`), moves are checked there, and bots take over drop-outs and idle players. Friend rooms stay
+player-hosted (P2P), now with checks that refuse a broken or forged game state.
+
+## New in this round (lab)
+
+- **Guided first game:** the first practice game offers "Play with tips"; How to play has a button for it too.
+- **While you were away:** after 20 s or more in the background, a short summary of what changed.
+- **Pile counts** in the status bar and in the history sheet.
+- **Away from keyboard:** after 60 s without a move on your turn, others can let a bot play for you until you are back.
+- **Play again with this table** after a game, and **Back to your game?** on the title screen after a restart.
+- **Watch a friend** from the Friends list when they are in a game.
+- **Earnable looks:** some dice, victory screens, hats and nameplates unlock from your stats (`UNLOCK` in
+  `cosmetics.js`). `?unlockall=1` unlocks everything for testing.
+- Name and chat filter catches spaced-out and look-alike spellings.
+- A smaller three.js build (`vendor/three.lab.min.js`, about 20% smaller; `npm run build:three`,
+  `npm run check:three`).
+
+## Tests
+
+`npm test` runs the rules, cards, stats, brand and three.js checks. `.github/workflows/tests.yml` runs them on every
+push and pull request, plus the server smoke test against `wrangler dev`.
 
 ---
 

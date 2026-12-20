@@ -526,7 +526,7 @@
       const r = mesh(new T.TorusGeometry(.44, .035, 8, 28, Math.PI), y); r.rotation.y = Math.PI / 2; g.add(r);
       const lab = mesh(new T.PlaneGeometry(.26, .12), new T.MeshBasicMaterial({ map: glyph('de', 'DE', '#1d1b22', '#ffc21a', 110), transparent: true }), 0, .2, .43); lab.rotation.x = -.45; g.add(lab);
       return g; } },
-    { id: 'crown', name: 'Monopolist Crown', blurb: 'Own three full sets, act like it', build() {
+    { id: 'crown', name: 'Tycoon Crown', blurb: 'Own three full sets, act like it', build() {
       const g = new T.Group(), band = GOLD(); band.side = T.DoubleSide;
       g.add(mesh(new T.CylinderGeometry(.4, .38, .26, 32, 1, true), band, 0, .13, 0));
       const pt = GOLD();
@@ -820,6 +820,31 @@
       { id: 'hs', name: 'Home Sweet Home', blurb: 'Cross-stitched and framed' },
     ],
   };
+  // Some looks are earned by playing. Progress comes from this device's stats (stats.js), which the account backs up.
+  // Anything already equipped stays equipped. Add ?unlockall=1 to the page address to try everything (testing).
+  const UNLOCK = {
+    victory: { sold: ['wins', 1], hr: ['wins', 5], ph: ['wins', 15], bp: ['people', 3], hs: ['games', 25] },
+    dice: { gold: ['wins', 3], cash: ['rent', 100], neon: ['nopes', 10], disco: ['games', 40] },
+    hat: { tophat: ['games', 10], crown: ['wins', 10], baron: ['hard', 3] },
+    neck: { chain: ['wins', 8], medal: ['rent', 250] },
+    nameplate: { gold: ['wins', 5], marquee: ['steals', 15], diamond: ['wins', 20] },
+  };
+  const GOAL = { wins: n => 'Win ' + n + (n === 1 ? ' game' : ' games'), people: n => 'Win ' + n + ' games with other people', hard: n => 'Beat Hard bots ' + n + ' times',
+    games: n => 'Play ' + n + ' games', rent: n => 'Collect $' + n + 'M in total', steals: n => 'Steal ' + n + ' properties', nopes: n => 'Play ' + n + ' Nope! cards' };
+  let prog = null, progAt = 0;
+  function progress() {
+    if (prog && Date.now() - progAt < 2000) return prog;
+    const g = (window.STATS && STATS.all ? STATS.all() : []).filter(x => x.r !== 'nc'), wins = g.filter(x => x.r === 'win'), sum = k => g.reduce((t, x) => t + (x[k] | 0), 0);
+    prog = { games: g.length, wins: wins.length, people: wins.filter(x => x.m !== 'bots').length, hard: wins.filter(x => x.m === 'bots' && x.lv === 2).length, rent: sum('ri'), steals: sum('st'), nopes: sum('np') };
+    progAt = Date.now(); return prog;
+  }
+  const allOpen = /[?&]unlockall=1/.test(location.search);
+  // null when the look is free to use, else { goal, have, need }
+  function lockOf(k, id) {
+    const u = !allOpen && UNLOCK[k] && UNLOCK[k][id]; if (!u) return null;
+    const have = progress()[u[0]] || 0; if (have >= u[1]) return null;
+    return { goal: GOAL[u[0]](u[1]), have, need: u[1] };
+  }
   const DEF = { table: 'default', dice: 'ivory', victory: 'default', nameplate: 'default', hat: 'none', face: 'none', neck: 'none' };
   const valid = (k, id) => !!(ITEMS[k] && ITEMS[k].some(i => i.id === id));
   const clean = (k, id) => valid(k, id) ? id : DEF[k];
@@ -837,7 +862,8 @@
   const LOADOUT = {
     KINDS, SECS, ITEMS, DEF, WHEEL, valid, clean, cleanWheel,
     get: k => k === 'wheel' ? L.wheel.slice() : L[k],
-    set(k, v) { if (k === 'wheel') L.wheel = cleanWheel(v); else L[k] = clean(k, v); L.look = -1; save(); },
+    set(k, v) { if (k === 'wheel') L.wheel = cleanWheel(v); else { if (lockOf(k, v) && L[k] !== v) return false; L[k] = clean(k, v); } L.look = -1; save(); return true; },
+    lockOf, progress, UNLOCK,
     all: () => JSON.parse(JSON.stringify(L)),
     looks: () => L.looks.slice(), look: () => L.look,
     saveLook(i, extra) { const lk = Object.assign({ table: L.table, dice: L.dice, victory: L.victory, nameplate: L.nameplate, hat: L.hat, face: L.face, neck: L.neck, wheel: L.wheel.slice() }, extra || {}); if (i == null || i < 0 || i >= L.looks.length) { if (L.looks.length >= 3) L.looks.shift(); L.looks.push(lk); L.look = L.looks.length - 1; } else { L.looks[i] = lk; L.look = i; } save(); return L.look; },
@@ -853,6 +879,10 @@
     // what the room sees: the seat's dice, victory screen, accessories and nameplate, and (from the host) the table
     wire: () => ({ dc: L.dice, vs: L.victory, ac: ACC.map(k => L[k]), np: L.nameplate, tb: L.table }),
     random(k) { const a = ITEMS[k]; return a[Math.random() * a.length | 0].id; },
+    // a random look this player may use (Randomize in the Locker)
+    randomOpen(k) { const a = ITEMS[k].filter(i => !lockOf(k, i.id)); return a[Math.random() * a.length | 0].id; },
+    // everything as one string, for the account backup, and back
+    dump: () => JSON.stringify(L), restore(str) { try { const o = JSON.parse(str); if (o && typeof o === 'object') { ls.set('de-loadout', JSON.stringify(o)); L = load(); return true; } } catch (e) { } return false; },
   };
   window.LOADOUT = LOADOUT;
 })();

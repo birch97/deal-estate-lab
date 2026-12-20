@@ -62,7 +62,56 @@ ok(h.ok === true, 'health ' + JSON.stringify(h));
   const cx = await x.wait(m => m.t === 'state' && m.phase === 'count');
   ok(cx && cx.players.length === 2 && cx.endsInMs > 4000, 'match: countdown starts with two players');
   const mx = await x.wait(m => m.t === 'match', 17000), my = await y.wait(m => m.t === 'match', 2000);
-  ok(mx && my && mx.code === my.code && mx.host !== my.host, 'match: both sent to the same room, one host');
+  ok(mx && my && mx.code === my.code && (h.games ? !mx.host && !my.host && mx.game && my.game && mx.game.gid === my.game.gid : mx.host !== my.host), h.games ? 'match: both sent to the same server game' : 'match: both sent to the same room, one host');
+  if (h.games && mx && my && mx.game) {
+    // the server runs the game: each player sees only their own hand, moves are checked, nobody can play for anyone else
+    const gid = mx.game.gid;
+    const bad = sock('/game/' + gid + '?t=forged'); await bad.open.catch(() => { });
+    ok(!(await bad.wait(m => m.t === 'st', 1500)), 'game: a made-up seat token is refused');
+    try { bad.close(); } catch (e) { }
+    const gx = sock('/game/' + gid + '?t=' + mx.game.tok), gy = sock('/game/' + gid + '?t=' + my.game.tok);
+    await gx.open; await gy.open;
+    const rolled = await gx.wait(m => m.t === 'st' && m.s.ph === 'roll', 4000);
+    ok(!!rolled && rolled.s.p.length === 4 && rolled.s.p.filter(P => P.bot).length === 2, 'game: starts with both players and two bots');
+    let n = 0, sx = rolled && rolled.s, ny = 100;
+    const latest = c => { const l = c.inbox.filter(m => m.t === 'st').pop(); return l ? l.s : null; };
+    const sent = new Set();
+    for (const t0 = Date.now(); Date.now() - t0 < 20000;) {
+      const a = latest(gx) || sx, b = latest(gy);
+      if (a) sx = a;
+      if (sx && sx.ph === 'play') break;
+      [[gx, a, () => ++n], [gy, b, () => ++ny]].forEach(([c, st, num]) => {
+        if (!st || !st.roll) return; const key = c === gx ? 'x' : 'y';
+        if (st.roll.need.includes(st.seat) && st.roll.r[st.seat] == null && !sent.has(key + st.roll.round)) { sent.add(key + st.roll.round); c.send({ t: 'mv', n: num(), m: { k: 'roll' } }); }
+      });
+      await sleep(150);
+    }
+    ok(sx && sx.ph === 'play', 'game: dice decide who goes first');
+    if (sx && sx.ph === 'play') {
+      const mine = sx.p[sx.seat].h, others = sx.p.filter((_, i) => i !== sx.seat);
+      ok(mine.length >= 5 && mine.every(id => id >= 0), 'game: my own hand is visible to me');
+      ok(others.every(P => P.h.every(id => id === -1)) && sx.deck.every(id => id === -1), 'game: other hands and the deck are hidden');
+      const other = sx.p.findIndex((P, i) => i !== sx.seat && !P.bot);
+      gx.send({ t: 'mv', n: ++n, m: { k: 'end' } });
+      const e = sx.turn !== sx.seat ? await gx.wait(m => m.t === 'err', 3000) : null;
+      ok(sx.turn === sx.seat || (e && /turn/i.test(e.e)), 'game: a move out of turn is refused');
+      gy.send({ t: 'quit' });
+      const q = await gx.wait(m => m.t === 'st' && m.s.p[other] && m.s.p[other].bot, 4000);
+      ok(!!q, 'game: a player who quits is replaced by a bot');
+    }
+    gx.close(); gy.close();
+  }
+}
+
+// room: a secret id can't be taken over
+if (h.sid) {
+  const room = hex();
+  const a = sock('/room/' + room + '?s=secretsecretsecret01'); await a.open; const hi = await a.wait(m => m.t === 'hi');
+  ok(hi && /^s[a-z0-9]{16}$/.test(hi.me), 'room: secret gives a public id');
+  const b = sock('/room/' + room + '?i=' + (hi && hi.me)); await b.open.catch(() => { });
+  ok(!(await b.wait(m => m.t === 'hi', 1500)), 'room: nobody can connect with someone else\'s public id');
+  try { b.close(); } catch (e) { }
+  a.close();
 }
 
 // match: players who blocked each other are kept apart
@@ -75,6 +124,13 @@ ok(h.ok === true, 'health ' + JSON.stringify(h));
   await sleep(1200);
   ok(!x.inbox.some(m => m.t === 'state' && m.phase === 'count') && !y.inbox.some(m => m.phase === 'count'), 'match: blocked players not seated together');
   x.close(); y.close(); await sleep(200);
+  const u = sock('/match'), v = sock('/match'); await u.open; await v.open;
+  u.send({ t: 'search', pid: 'smokebu' + n, name: 'Ann', hue: 0, av: 1, bp: ['smokebv' + n] });
+  await u.wait(m => m.t === 'state' && m.phase === 'search');
+  v.send({ t: 'search', pid: 'smokebv' + n, name: 'Renamed', hue: 40, av: 2 });
+  await sleep(1200);
+  ok(!u.inbox.some(m => m.phase === 'count'), 'match: a block by player id survives a rename');
+  u.close(); v.close(); await sleep(200);
 }
 
 // social
@@ -104,6 +160,8 @@ if (dev) {
   ok(!!st, 'friends: accepted and online');
   B.send({ t: 'status', st: 'lobby', room: 'ABCDE' });
   ok(!!(await A.wait(m => m.t === 'state' && m.friends.some(f => f.st === 'lobby' && f.room === 'ABCDE'))), 'friends: lobby status visible');
+  B.send({ t: 'status', st: 'game', room: 'GAMEX', g: 'abcdefghijkmnpqrstuv' });
+  ok(!!(await A.wait(m => m.t === 'state' && m.friends.some(f => f.st === 'game' && f.room === 'GAMEX' && f.g === 'abcdefghijkmnpqrstuv'))), 'friends: a friend in a game can be watched');
   A.send({ t: 'invite', aid: bb.me.aid, room: 'QWERT' });
   const inv = await B.wait(m => m.t === 'invite');
   ok(inv && inv.room === 'QWERT' && inv.from.name === 'Alice', 'invite: delivered live');
@@ -138,6 +196,11 @@ if (dev) {
   C.send({ t: 'block', code: aa.me.code });
   ok(!!(await C.wait(m => m.t === 'state' && m.blocked.some(x => x.code === aa.me.code))), 'block: by friend code');
   C.close();
+  A.send({ t: 'save', k: 'stats', v: '{"v":1,"g":[1,2,3]}' });
+  ok(!!(await A.wait(m => m.t === 'saved' && m.k === 'stats')), 'backup: stats saved to the account');
+  A2.send({ t: 'load', k: 'stats' });
+  const ld = await A2.wait(m => m.t === 'loaded' && m.k === 'stats');
+  ok(ld && ld.v === '{"v":1,"g":[1,2,3]}', 'backup: another device gets them back');
   A.send({ t: 'delete' });
   ok(!!(await A.wait(m => m.t === 'deleted')), 'acct: deleted');
   ok(!!(await B2.wait(m => m.t === 'state' && m.friends.length === 0)), 'acct: gone from friends list');

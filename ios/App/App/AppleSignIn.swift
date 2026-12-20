@@ -22,6 +22,9 @@ public class AppleSignInPlugin: CAPPlugin, CAPBridgedPlugin, ASAuthorizationCont
             self.pending = call
             let request = ASAuthorizationAppleIDProvider().createRequest()
             request.requestedScopes = []
+            // The app passes the SHA-256 of a one-time random value; Apple signs it into the token, and the server
+            // checks it against the value itself, so a captured token can't be used to sign in again.
+            if let nonce = call.getString("nonce"), !nonce.isEmpty { request.nonce = nonce }
             let controller = ASAuthorizationController(authorizationRequests: [request])
             controller.delegate = self
             controller.presentationContextProvider = self

@@ -103,28 +103,30 @@
   // Backend 'cloud': the Matchmaker Durable Object on the game's server holds the queue and runs the countdown,
   // so every player sees the same group and the same clock (protocol in server/src/index.js).
   function cloudSearch(me, cb) {
-    const url = window.DE_CONFIG.server.replace(/^http/, 'ws').replace(/\/+$/, '') + '/match';
+    const url = ((window.DE_SRV && DE_SRV.base) || window.DE_CONFIG.server).replace(/^http/, 'ws').replace(/\/+$/, '') + '/match';
     let ws = null, done = false, ping = null, lastUpd = '';
     const update = u => { const k = JSON.stringify([u.phase, u.players.map(p => p.pid), u.endsAt ? Math.round(u.endsAt / 250) : 0]); if (k !== lastUpd) { lastUpd = k; try { cb.onUpdate && cb.onUpdate(u); } catch (e) { console.error(e); } } };
     const stop = () => { clearInterval(ping); const s = ws; ws = null; if (s) { s.onclose = null; try { s.close(1000); } catch (e) { } } };
     try { ws = new WebSocket(url); } catch (e) { setTimeout(() => cb.onError && cb.onError('Could not reach the matchmaking server'), 0); return { cancel() { done = true; } }; }
-    ws.onopen = () => { ws.send(JSON.stringify({ t: 'search', pid: me.pid, name: me.name, hue: me.hue | 0, av: me.av | 0, fc: me.fc || undefined, bn: me.bn || [], bc: me.bc || [] })); ping = setInterval(() => { try { ws && ws.send('ping'); } catch (e) { } }, 20000); };
+    ws.onopen = () => { ws.send(JSON.stringify({ t: 'search', pid: me.pid, name: me.name, hue: me.hue | 0, av: me.av | 0, fc: me.fc || undefined, bn: me.bn || [], bc: me.bc || [], bp: me.bp || [], lo: me.lo || undefined })); ping = setInterval(() => { try { ws && ws.send('ping'); } catch (e) { } }, 20000); };
     ws.onmessage = ev => {
       if (done || ev.data === 'pong') return;
       let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
       if (m.t === 'state') update({ phase: m.phase, players: m.players || [], endsAt: m.phase === 'count' ? Date.now() + (m.endsInMs | 0) : 0, waiting: m.waiting });
-      else if (m.t === 'match' && typeof m.code === 'string') { done = true; stop(); try { cb.onMatch && cb.onMatch({ code: m.code, host: !!m.host, ids: m.ids || [], hostPid: m.hostPid }); } catch (e) { console.error(e); } }
+      else if (m.t === 'match' && typeof m.code === 'string') { done = true; stop(); try { cb.onMatch && cb.onMatch({ code: m.code, host: !!m.host, ids: m.ids || [], hostPid: m.hostPid, game: m.game && typeof m.game.gid === 'string' ? m.game : null }); } catch (e) { console.error(e); } }
     };
     ws.onclose = () => { clearInterval(ping); if (done) return; done = true; ws = null; try { cb.onError && cb.onError('Lost the matchmaking server'); } catch (e) { } };
     update({ phase: 'search', players: [{ pid: me.pid, name: me.name, hue: me.hue, av: me.av }] });
     return { cancel() { if (done) return; done = true; stop(); } };
   }
 
-  // The lab build (config.js -> lab) keeps its Quick Play queue apart from the live game's: it matches in a room of its own.
-  const cloud = !!(window.DE_CONFIG && window.DE_CONFIG.server) && !!window.__cloud && !window.DE_CONFIG.lab;
+  // The lab build (config.js -> lab) keeps its Quick Play queue apart from the live game's: on the live server it
+  // matches in a room of its own; on the lab's own server (server-pick.js) it uses that server's matchmaker, which
+  // also runs the game itself.
+  const cloud = () => !!(window.DE_SRV && DE_SRV.lab) || (!!(window.DE_CONFIG && window.DE_CONFIG.server) && !!window.__cloud && !window.DE_CONFIG.lab);
   window.MATCH = {
     COUNT_MS, TABLE,
-    backend: cloud ? 'cloud' : 'relay',
-    search(roomApi, me, cb) { return cloud ? cloudSearch(me, cb) : relaySearch(roomApi, me, cb); },
+    get backend() { return cloud() ? 'cloud' : 'relay'; },
+    search(roomApi, me, cb) { return cloud() ? cloudSearch(me, cb) : relaySearch(roomApi, me, cb); },
   };
 })();

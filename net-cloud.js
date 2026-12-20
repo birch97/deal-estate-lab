@@ -10,7 +10,8 @@
   const CFG = window.DE_CONFIG || {};
   if (!CFG.server || /[?&]relay=1/.test(location.search)) return;
   window.__standalone = true; window.__cloud = true;
-  const WS = CFG.server.replace(/^http/, 'ws').replace(/\/+$/, '');
+  // the server is chosen by server-pick.js (the lab's own server when it's up, otherwise config.js -> server)
+  const WS = () => ((window.DE_SRV && DE_SRV.base) || CFG.server).replace(/^http/, 'ws').replace(/\/+$/, '');
   const TE = new TextEncoder(), TD = new TextDecoder();
   const b64 = u => { let s = ''; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); };
   const unb64 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
@@ -31,7 +32,9 @@
   const PING = 15000, DEAD = 35000;
 
   function makeRoom(name) {
-    const myId = 'u' + rid(10);
+    // A server that takes secret ids gets a secret only this app knows; the room sees only the id made from it,
+    // so nobody can connect as this player and push them out. Older servers get a plain id.
+    const myId = 'u' + rid(10), secret = rid(24);
     let key = null, id = null, ws = null, closed = false, mine = {}, pubTimer = null, backoff = 400, retry = null, lastIn = 0, up = false;
     const others = new Map();   // id -> { p, seen }
     const subs = new Set(), conn = new Set();
@@ -67,7 +70,8 @@
     function connect() {
       clearTimeout(retry); retry = null;
       if (closed || (ws && ws.readyState <= 1)) return;
-      let s; try { s = new WebSocket(WS + '/room/' + id + '?i=' + myId); } catch (e) { net.lastErr = String(e && e.message || e); return later(); }
+      const who = window.DE_SRV && DE_SRV.sid ? 's=' + secret : 'i=' + myId;
+      let s; try { s = new WebSocket(WS() + '/room/' + id + '?' + who); } catch (e) { net.lastErr = String(e && e.message || e); return later(); }
       ws = s; lastIn = Date.now();
       s.onmessage = e => { if (s === ws) onMsg(e); };
       s.onclose = e => { if (s !== ws) return; up = false; status(); if (e && e.code === 4001) net.lastErr = 'Room full'; later(); };
@@ -87,7 +91,7 @@
     };
     document.addEventListener('visibilitychange', wake);
     addEventListener('pageshow', wake); addEventListener('online', wake);
-    const ready = deriveRoom(name).then(r => { key = r.key; id = r.id; connect(); return new Promise(res => { const t0 = Date.now(); const w = setInterval(() => { if (up || closed || Date.now() - t0 > 9000) { clearInterval(w); res(); } }, 50); }); });
+    const ready = Promise.resolve(window.DE_SRV && DE_SRV.ready).then(() => deriveRoom(name)).then(r => { key = r.key; id = r.id; connect(); return new Promise(res => { const t0 = Date.now(); const w = setInterval(() => { if (up || closed || Date.now() - t0 > 9000) { clearInterval(w); res(); } }, 50); }); });
     const R = {
       name, _ready: ready,
       presence(patch) {

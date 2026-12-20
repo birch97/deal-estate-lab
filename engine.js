@@ -980,7 +980,19 @@
     return { k: 'end', disc: discardPick(S, pi, ctx) };
   }
 
+  // What one seat is allowed to see: its own hand, everything face up, and only the size of the draw pile and of
+  // everyone else's hand (hidden cards are -1). seat -1 is a spectator. Used by the game server for each player.
+  function viewFor(S, seat) {
+    const V = JSON.parse(JSON.stringify(S));
+    V.p.forEach((P, i) => { if (i !== seat) P.h = P.h.map(() => -1); });
+    V.deck = V.deck.map(() => -1);
+    const me = seat >= 0 && S.p[seat] ? seat : -9;
+    // a pickpocketed card is named only to the thief and the victim
+    V.log.forEach(e => { if (e.k === 'picked' && e.x && typeof e.x === 'object' && e.p !== me && e.x.t !== me) e.x = { c: -1, t: e.x.t }; });
+    delete V.ack; V.seat = seat;
+    return V;
+  }
   const API = { COL, CK, ACT, D, NOBUILD, cardName, propName, shuffle, isFull, fullColors, bankTotal, setOf, inFullSet, rentFor, payables, assetTotal, normalize,
-    newGame, addPlayer, freeAvatar, NAV, start, apply, waiting, rollWaiting, botMove, nextSeat, CLASSIC, choosePay, PEND_WORD, LV, botLevel, easyMove, _CFG: CFG };
+    newGame, addPlayer, freeAvatar, NAV, start, apply, waiting, rollWaiting, botMove, nextSeat, CLASSIC, viewFor, choosePay, PEND_WORD, LV, botLevel, easyMove, _CFG: CFG };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.DE = API;
 })(typeof window !== 'undefined' ? window : globalThis);

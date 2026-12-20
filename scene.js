@@ -289,7 +289,8 @@
         if (s.t != null) want['t' + s.t] = { make: () => houseModel(true), p: local(i, lx + 0.2, sl.r0 - (s.k.length - 1) * FAN - 0.25).setY(topY), yaw: seatYaw(i) };
       });
     });
-    Object.keys(bld).forEach(k => { if (!want[k]) { root.remove(bld[k].o); delete bld[k]; } });
+    // free a removed house, hotel or set glow, so a long game doesn't keep adding graphics memory
+    Object.keys(bld).forEach(k => { if (!want[k]) { root.remove(bld[k].o); bld[k].o.traverse(x => { if (x.geometry) x.geometry.dispose(); if (x.material) x.material.dispose(); }); delete bld[k]; } });
     Object.keys(want).forEach(k => {
       const w = want[k];
       if (!bld[k]) { const o = w.make(); o.scale.setScalar(0.01); root.add(o); bld[k] = { o, born: clock.elapsedTime, ring: w.ring }; }
@@ -335,21 +336,26 @@
   function setFocus(pi) { if (pi != null && pi >= 0) wantFocus(pi); }
   function setAuto(v) { auto = v; lastInput = -99; }
 
+  let confGeo = null; const confMat = new Map();
   function burst(pi, color, count) {
     const c = pi >= 0 ? seatCenter(pi).setY(0.6) : V3(0, 1, 0);
     const cols = color ? [color, '#f4c860', '#ffffff'] : ['#e2549a', '#f4cd25', '#63c6ef', '#26985a', '#dc3434', '#f08a24'];
-    const geo = new T.PlaneGeometry(.12, .2);
+    // confetti shares one shape and one material per colour, kept for the next burst
+    const geo = confGeo || (confGeo = new T.PlaneGeometry(.12, .2));
+    const matOf = c => confMat.get(c) || (confMat.set(c, new T.MeshBasicMaterial({ color: c, side: T.DoubleSide })), confMat.get(c));
     for (let i = 0; i < (count || 70); i++) {
-      const m = new T.Mesh(geo, new T.MeshBasicMaterial({ color: cols[i % cols.length], side: T.DoubleSide }));
+      const m = new T.Mesh(geo, matOf(cols[i % cols.length]));
       m.position.copy(c); const a = Math.random() * 6.283, s = 2 + Math.random() * 4;
       m.userData = { v: V3(Math.cos(a) * s * .5, 4 + Math.random() * 5, Math.sin(a) * s * .5), r: V3(Math.random() * 8, Math.random() * 8, 0), life: 2.2 + Math.random() };
       scene.add(m); fx.push(m);
     }
   }
+  let coinGeo = null, coinMat = null;
   function coins(from, to, n) {
     if (reduce) return;
     const a = seatCenter(from).setY(.3), b = seatCenter(to).setY(.3);
-    const geo = new T.CylinderGeometry(.16, .16, .04, 20), mat = new T.MeshStandardMaterial({ color: '#f4c860', metalness: .45, roughness: .3, emissive: '#b07a12', emissiveIntensity: .55 });
+    // one shared shape and material for every flying coin, so money changing hands never adds graphics memory
+    const geo = coinGeo || (coinGeo = new T.CylinderGeometry(.16, .16, .04, 20)), mat = coinMat || (coinMat = new T.MeshStandardMaterial({ color: '#f4c860', metalness: .45, roughness: .3, emissive: '#b07a12', emissiveIntensity: .55 }));
     for (let i = 0; i < Math.min(n || 5, 12); i++) {
       const m = new T.Mesh(geo, mat); m.position.copy(a);
       m.userData = { a, b, t0: clock.elapsedTime + i * 0.08, d: 0.9, coin: 1, life: 99 };
@@ -358,7 +364,16 @@
   }
 
   let frameErr = 0;
-  function frame(time) { try { frameInner(time); } catch (e) { if (frameErr++ < 3) console.error('frame', e); } }
+  // When nothing is moving (no card, coin, confetti or die in flight, camera settled, nobody touching the screen)
+  // the table is drawn at about 30 frames a second instead of every screen refresh: the avatars and the spinning
+  // coin still move smoothly, and phones stay cooler and last longer. Anything that moves brings it back at once.
+  let quiet = false, lastDraw = 0;
+  function frame(time) {
+    const now = typeof time === 'number' ? time : performance.now();
+    if (quiet && now - lastDraw < 31) return;
+    lastDraw = now;
+    try { frameInner(time); } catch (e) { if (frameErr++ < 3) console.error('frame', e); }
+  }
   function frameInner(time) {
     // Step time by the display's frame timestamps rather than when this code happens to run: steadier on 120 Hz screens.
     const now = typeof time === 'number' ? time : performance.now();
@@ -441,6 +456,16 @@
     const off = (hudIn.bot - hudIn.top) / 2;
     if (Math.abs(off) > 0.5) cam.setViewOffset(vw, vh, 0, off, vw, vh); else if (cam.view && cam.view.enabled) cam.clearViewOffset();
     R.render(scene, cam);
+    const camMoving = Object.values(camV).some(v => Math.abs(v) > 0.002);
+    quiet = idle && !camMoving && !fx.length && !spin && !held && !Object.keys(dice).length && !cardMeshes.some(m => m.userData.tw);
+  }
+  // A hidden card turned out to be a different card than the one drawn there (the server keeps hands secret):
+  // swap the two cards' places on the table at once, so the right one flies from where it really was.
+  function swapCards(a, b) {
+    const A = cardMeshes[a], B = cardMeshes[b]; if (!A || !B || a === b) return;
+    const p = A.position.clone(), q = A.quaternion.clone(), v = A.visible, k = A.userData.key, tw = A.userData.tw, h = A.userData.hide;
+    A.position.copy(B.position); A.quaternion.copy(B.quaternion); A.visible = B.visible; A.userData.key = B.userData.key; A.userData.tw = B.userData.tw; A.userData.hide = B.userData.hide;
+    B.position.copy(p); B.quaternion.copy(q); B.visible = v; B.userData.key = k; B.userData.tw = tw; B.userData.hide = h;
   }
 
   // ---------- dice ----------
@@ -497,5 +522,5 @@
   function react(pi, k) { const A = avs[pi]; if (A) A.a.react(k, clock.elapsedTime); }
   function emote(pi, id) { const A = avs[pi]; return !!(A && A.a.emote && A.a.emote(id, clock.elapsedTime)); }
   function renderer() { return R; }
-  window.SCENE = { renderer, react, emote, setTable, setPaused(v) { paused = !!v; if (!v) lastT = -1; }, get tableId() { return tableId; }, rollDie, clearDice, setMenu(v) { menu = v; }, init, layout, focus, setFocus, setAuto, burst, coins, get auto() { return auto; } };
+  window.SCENE = { renderer, react, emote, setTable, setPaused(v) { paused = !!v; if (!v) lastT = -1; }, get tableId() { return tableId; }, rollDie, clearDice, swapCards, wake() { quiet = false; }, setMenu(v) { menu = v; }, init, layout, focus, setFocus, setAuto, burst, coins, get auto() { return auto; } };
 })();

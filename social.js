@@ -21,9 +21,12 @@
   const devAuth = /[?&]devauth=1/.test(location.search);
   const subs = {};
   const fire = (ev, x) => (subs[ev] || []).forEach(f => { try { f(x); } catch (e) { console.error(e); } });
-  const WS = CFG.server ? CFG.server.replace(/^http/, 'ws').replace(/\/+$/, '') + '/social' : '';
+  // the server is chosen by server-pick.js; each server keeps its own sign-in token on the device
+  const base = () => (window.DE_SRV && DE_SRV.base) || CFG.server || '';
+  const WS = () => base() ? base().replace(/^http/, 'ws').replace(/\/+$/, '') + '/social' : '';
+  const TOK = () => (window.DE_SRV && DE_SRV.key ? DE_SRV.key('de-acct') : 'de-acct');
 
-  let ws = null, tok = ls.get('de-acct'), want = null, backoff = 500, retry = null, ping = null, lastIn = 0;
+  let ws = null, tok = null, want = null, backoff = 500, retry = null, ping = null, lastIn = 0;
   let prof = null, st = { st: 'menu', room: '' }, pendingAuth = null;
   const S = {
     available: !!CFG.server,
@@ -35,9 +38,9 @@
   function raw(o) { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(o)); return true; } return false; }
   function connect() {
     clearTimeout(retry); retry = null;
-    if (!WS || (ws && ws.readyState <= 1)) return;
+    if (!WS() || (ws && ws.readyState <= 1)) return;
     setConn('connecting');
-    let s; try { s = new WebSocket(WS); } catch (e) { return later(); }
+    let s; try { s = new WebSocket(WS()); } catch (e) { return later(); }
     ws = s; lastIn = Date.now();
     s.onopen = () => {
       if (s !== ws) return; backoff = 500;
@@ -54,17 +57,17 @@
     switch (m.t) {
       case 'authed': {
         const first = !!m.tok;
-        if (m.tok) { tok = m.tok; ls.set('de-acct', tok); }
+        if (m.tok) { tok = m.tok; ls.set(TOK(), tok); }
         pendingAuth = null; S.busy = false; S.signedIn = true; S.me = m.me; setConn('on');
         // a new sign-in to an existing account brings its player back; otherwise this device's player is saved
         if (first && m.fresh === false) fire('adopt', m.me); else if (prof) raw(Object.assign({ t: 'prof' }, prof));
-        raw({ t: 'status', st: st.st, room: st.room });
+        raw({ t: 'status', st: st.st, room: st.room, g: st.g || '' });
         fire('auth', { first }); fire('change'); return;
       }
       case 'authfail': {
         const wasIn = S.signedIn || !!tok;
         S.busy = false; pendingAuth = null;
-        if (m.why === 'signed-out' || m.why === 'deleted') { tok = null; ls.set('de-acct', null); }
+        if (m.why === 'signed-out' || m.why === 'deleted') { tok = null; ls.set(TOK(), null); }
         S.signedIn = false; S.me = null; S.state = null; setConn('off');
         if (ws) { const s = ws; ws = null; try { s.close(); } catch (e) { } }
         if (!/signed-out|deleted/.test(m.why) || !wasIn) fire('err', m.why && /^apple/.test(m.why) ? 'Apple sign-in didn’t go through. Try again.' : 'Couldn’t sign in. Try again.');
@@ -74,7 +77,9 @@
       case 'invite': fire('invite', m); return;
       case 'note': fire('note', m); return;
       case 'err': fire('err', m.msg); return;
-      case 'deleted': tok = null; ls.set('de-acct', null); ls.set('de-apple-user', null); S.signedIn = false; S.me = null; S.state = null; fire('note', { msg: 'Your account and friends list were deleted.' }); fire('change'); return;
+      case 'saved': fire('saved', m); return;
+      case 'loaded': { const w = loads[m.k]; delete loads[m.k]; if (w) w(m); return; }
+      case 'deleted': tok = null; ls.set(TOK(), null); ls.set('de-apple-user', null); S.signedIn = false; S.me = null; S.state = null; fire('note', { msg: 'Your account and friends list were deleted.' }); fire('change'); return;
     }
   }
   ping = setInterval(() => {
@@ -85,8 +90,10 @@
   const wake = () => { if (document.visibilityState === 'hidden' || !tok) return; if (!ws || ws.readyState > 1 || Date.now() - lastIn > 30000) { if (ws) try { ws.close(); } catch (e) { } ws = null; backoff = 500; connect(); } };
   document.addEventListener('visibilitychange', wake); addEventListener('online', wake);
 
-  S.start = p => {
+  let srvReady = false;
+  S.start = async p => {
     prof = p ? { name: p.name, hue: p.hue | 0, av: p.av | 0 } : prof;
+    if (!srvReady) { await (window.DE_SRV && DE_SRV.ready); srvReady = true; tok = ls.get(TOK()); }
     if (!S.available || !tok) { fire('change'); return; }
     // if Apple says this Apple ID stopped using the app with us, sign out here too
     const u = ls.get('de-apple-user'), P = plugin();
@@ -97,10 +104,13 @@
     prof = p ? { name: p.name, hue: p.hue | 0, av: p.av | 0 } : prof;
     const P = plugin(); if (!P) { fire('err', 'Sign in with Apple is available in the Deal Estate app for iPhone.'); return false; }
     S.busy = true; fire('change');
-    let r; try { r = await P.signIn(); } catch (e) { S.busy = false; fire('change'); if (!/cancel/i.test(String(e && (e.code || e.message)))) fire('err', 'Apple sign-in didn’t go through. Try again.'); return false; }
+    // one-time value: Apple gets its hash, the server gets the value and checks the two match
+    const nonce = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('');
+    const nh = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nonce))), b => b.toString(16).padStart(2, '0')).join('');
+    let r; try { r = await P.signIn({ nonce: nh }); } catch (e) { S.busy = false; fire('change'); if (!/cancel/i.test(String(e && (e.code || e.message)))) fire('err', 'Apple sign-in didn’t go through. Try again.'); return false; }
     if (!r || !r.identityToken) { S.busy = false; fire('change'); return false; }
     if (r.user) ls.set('de-apple-user', r.user);
-    pendingAuth = { t: 'apple', idt: r.identityToken, code: r.authorizationCode || '', prof };
+    pendingAuth = { t: 'apple', idt: r.identityToken, code: r.authorizationCode || '', nonce, prof };
     if (!raw(pendingAuth)) { if (ws) { try { ws.close(); } catch (e) { } ws = null; } connect(); }
     return true;
   };
@@ -111,7 +121,7 @@
     if (!raw(pendingAuth)) { if (ws) { try { ws.close(); } catch (e) { } ws = null; } connect(); }
   };
   S.signOut = quiet => {
-    const t = tok; tok = null; ls.set('de-acct', null); ls.set('de-apple-user', null);
+    const t = tok; tok = null; ls.set(TOK(), null); ls.set('de-apple-user', null);
     if (t) raw({ t: 'signout', tok: t });
     S.signedIn = false; S.me = null; S.state = null; pendingAuth = null;
     setTimeout(() => { if (ws && !tok) { const s = ws; ws = null; try { s.close(); } catch (e) { } } setConn('off'); }, 300);
@@ -125,7 +135,12 @@
   S.block = who => raw(Object.assign({ t: 'block' }, who));
   S.unblock = who => raw(Object.assign({ t: 'unblock' }, who));
   S.invite = (aid, room) => raw({ t: 'invite', aid, room }) || fire('err', 'You’re offline right now.');
-  S.status = (s, room) => { const n = { st: s, room: room || '' }; if (n.st === st.st && n.room === st.room) return; st = n; raw({ t: 'status', st: n.st, room: n.room }); };
+  // g: the id of a game the server runs, so friends can watch it
+  S.status = (s, room, g) => { const n = { st: s, room: room || '', g: g || '' }; if (n.st === st.st && n.room === st.room && n.g === st.g) return; st = n; raw({ t: 'status', st: n.st, room: n.room, g: n.g }); };
+  // Back up stats or the Locker to the account (k: 'stats' | 'locker', v: a string), and get them back on another device.
+  const loads = {};
+  S.save = (k, v) => S.signedIn && raw({ t: 'save', k, v });
+  S.load = k => new Promise(res => { if (!S.signedIn || !raw({ t: 'load', k })) return res(null); loads[k] = res; setTimeout(() => { if (loads[k] === res) { delete loads[k]; res(null); } }, 8000); });
   S.profile = p => { const n = { name: p.name, hue: p.hue | 0, av: p.av | 0 }; if (prof && n.name === prof.name && n.hue === prof.hue && n.av === prof.av) return; prof = n; raw(Object.assign({ t: 'prof' }, n)); };
   S.pendingCount = () => S.state ? S.state.inReq.length : 0;
   window.SOCIAL = S;

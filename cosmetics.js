@@ -526,7 +526,7 @@
       const r = mesh(new T.TorusGeometry(.44, .035, 8, 28, Math.PI), y); r.rotation.y = Math.PI / 2; g.add(r);
       const lab = mesh(new T.PlaneGeometry(.26, .12), new T.MeshBasicMaterial({ map: glyph('de', 'DE', '#1d1b22', '#ffc21a', 110), transparent: true }), 0, .2, .43); lab.rotation.x = -.45; g.add(lab);
       return g; } },
-    { id: 'crown', name: 'Monopolist Crown', blurb: 'Own three full sets, act like it', build() {
+    { id: 'crown', name: 'Tycoon Crown', blurb: 'Own three full sets, act like it', build() {
       const g = new T.Group(), band = GOLD(); band.side = T.DoubleSide;
       g.add(mesh(new T.CylinderGeometry(.4, .38, .26, 32, 1, true), band, 0, .13, 0));
       const pt = GOLD();

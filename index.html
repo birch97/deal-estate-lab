@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
 <link rel="stylesheet" href="victory.css?v=20261220lab4">
-<link rel="stylesheet" href="locker.css?v=20261220lab4">
+<link rel="stylesheet" href="locker.css?v=20261220lab6">
 <link rel="stylesheet" href="profile.css?v=20261220lab4">
 <style>
 :root{--ad-h:0px;color-scheme:dark;--ink:#1d1a16;--paper:#fffaf0;--paper2:#f3ead6;--red:#d83a3f;--red2:#a92a2f;--gold:#f4c860;--teal:#0b2230;--line:#dcd2bb;--muted:#6f675a;--fd:"Lilita One","Arial Black",sans-serif;--ft:"Nunito","Segoe UI",Arial,sans-serif}
@@ -598,7 +598,7 @@ document.addEventListener('DOMContentLoaded', () => { if (!(window.DE_CONFIG || 
   s.src = 'vendor/three.min.js';
   // load in order: three, then the game's 3D and UI files
   const chain = ['art.js', 'avatars.js', 'cosmetics.js', 'victory.js', 'scene.js', 'locker.js', 'profile.js', 'app.js'];
-  const next = () => { const f = chain.shift(); if (!f) return; const e = document.createElement('script'); e.src = f + '?v=20261220lab5'; e.onload = next; document.body.appendChild(e); };
+  const next = () => { const f = chain.shift(); if (!f) return; const e = document.createElement('script'); e.src = f + '?v=20261220lab6'; e.onload = next; document.body.appendChild(e); };
   s.onload = next;
   s.onerror = () => { document.getElementById('loadmsg').textContent = 'Could not load the 3D engine. Please restart the game.'; };
   document.body.appendChild(s);

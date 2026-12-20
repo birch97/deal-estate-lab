@@ -678,6 +678,113 @@
   window.ACCESSORIES = { HATS, EYES, NECK, SLOTS, byId, key, dress };
 })();
 
+/* Deal Estate — nameplates (the `nameplate` content kind). The badge that floats over each seat's avatar with the
+   player's name. Each style is drawn in code on a 512×128 canvas; scene.js puts it on a sprite, the Locker shows it.
+   The player's color dot is always there, and the seat whose turn it is gets a gold glow on any style. */
+(function () {
+  'use strict';
+  const FD = '"Lilita One", "Arial Black", sans-serif';
+  const W = 512, H = 128;
+  function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+  // fit the name in the space left, shrinking the font for long names
+  function name(g, txt, x, maxW, size, fill, o) {
+    o = o || {}; let s = size; g.font = s + 'px ' + (o.font || FD);
+    while (s > 22 && g.measureText(txt).width > maxW) { s -= 2; g.font = s + 'px ' + (o.font || FD); }
+    g.textBaseline = 'middle'; g.textAlign = o.center ? 'center' : 'left';
+    const y = o.y || 66;
+    if (o.shadow) { g.save(); g.shadowColor = o.shadow; g.shadowBlur = o.blur || 14; g.fillStyle = fill; g.fillText(txt, x, y); g.restore(); }
+    if (o.stroke) { g.lineJoin = 'round'; g.lineWidth = o.sw || 8; g.strokeStyle = o.stroke; g.strokeText(txt, x, y); }
+    g.fillStyle = fill; g.fillText(txt, x, y);
+  }
+  function dot(g, x, y, r, col, ring) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = col; g.fill(); if (ring) { g.lineWidth = 4; g.strokeStyle = ring; g.stroke(); } }
+
+  const LIST = [
+    { id: 'default', name: 'Classic', blurb: 'The navy pill',
+      draw(g, o) { rr(g, 8, 24, 496, 80, 40); g.fillStyle = o.active ? '#f4c860' : 'rgba(10,20,48,.86)'; g.fill(); dot(g, 56, 64, 22, o.col); name(g, o.text, 92, 396, 44, o.active ? '#1b1b1b' : '#fff'); } },
+    { id: 'gold', name: 'Gold Bar', blurb: 'Your name stamped in a bullion bar',
+      draw(g, o) {
+        g.beginPath(); g.moveTo(40, 22); g.lineTo(472, 22); g.lineTo(504, 106); g.lineTo(8, 106); g.closePath();
+        const gr = g.createLinearGradient(0, 22, 0, 106); gr.addColorStop(0, '#fff1b8'); gr.addColorStop(.35, '#f4c860'); gr.addColorStop(.7, '#c8901f'); gr.addColorStop(1, '#8a5a0c'); g.fillStyle = gr; g.fill();
+        g.lineWidth = 4; g.strokeStyle = '#7a4c08'; g.stroke();
+        g.beginPath(); g.moveTo(52, 30); g.lineTo(460, 30); g.lineTo(470, 52); g.lineTo(42, 52); g.closePath(); g.fillStyle = 'rgba(255,255,255,.35)'; g.fill();
+        dot(g, 62, 66, 20, o.col, '#7a4c08');
+        name(g, o.text, 96, 380, 44, '#5a3606', { stroke: 'rgba(255,240,190,.7)', sw: 4, y: 68 });
+      } },
+    { id: 'neon', name: 'Neon', blurb: 'Glowing tubes after dark',
+      draw(g, o) {
+        rr(g, 10, 22, 492, 84, 42); g.fillStyle = 'rgba(14,6,30,.9)'; g.fill();
+        g.save(); g.shadowColor = '#ff3fd8'; g.shadowBlur = 18; g.lineWidth = 6; g.strokeStyle = '#ff7be6'; rr(g, 16, 28, 480, 72, 36); g.stroke(); g.restore();
+        g.save(); g.shadowColor = o.col; g.shadowBlur = 16; dot(g, 58, 64, 16, '#fff', o.col); g.restore();
+        name(g, o.text, 92, 390, 44, '#e9fbff', { shadow: '#38e1ff', blur: 18 });
+      } },
+    { id: 'marquee', name: 'Marquee', blurb: 'Your name in lights, Broadway style',
+      draw(g, o, t) {
+        rr(g, 6, 18, 500, 92, 18); g.fillStyle = '#b3122c'; g.fill(); g.lineWidth = 6; g.strokeStyle = '#f4c860'; g.stroke();
+        rr(g, 26, 36, 460, 56, 10); g.fillStyle = '#2a0b12'; g.fill();
+        for (let i = 0; i < 22; i++) { const x = 20 + i * 22.5; [26, 102].forEach((y, j) => { g.save(); g.shadowColor = '#ffe9a0'; g.shadowBlur = 8; dot(g, x, y, 4.5, (i + j) % 2 ? '#fff6d0' : '#ffd36a'); g.restore(); }); }
+        dot(g, 56, 64, 16, o.col, '#f4c860');
+        name(g, o.text.toUpperCase(), 84, 392, 38, '#fff6d0', { shadow: '#ffcf5a', blur: 10 });
+      } },
+    { id: 'street', name: 'Street Sign', blurb: 'Every property needs an address',
+      draw(g, o) {
+        rr(g, 8, 22, 496, 84, 12); g.fillStyle = '#0f6b3a'; g.fill(); rr(g, 16, 30, 480, 68, 8); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke();
+        dot(g, 52, 64, 16, o.col, '#fff');
+        g.font = '24px ' + FD; const ave = 'AVE', aw = g.measureText(ave).width;
+        name(g, o.text, 80, 400 - aw - 14, 44, '#fff', { font: '"Arial Narrow", "Helvetica Neue", Arial, sans-serif', y: 66 });
+        g.font = '24px ' + FD; g.textAlign = 'right'; g.fillStyle = '#fff'; g.fillText(ave, 484, 70);
+      } },
+    { id: 'bill', name: 'Big Bill', blurb: 'Printed on a $10M note',
+      draw(g, o) {
+        g.fillStyle = '#a9d39a'; g.fillRect(8, 20, 496, 88); g.lineWidth = 4; g.strokeStyle = '#2f6b33'; g.strokeRect(14, 26, 484, 76);
+        g.setLineDash([3, 5]); g.strokeRect(22, 34, 468, 60); g.setLineDash([]);
+        g.fillStyle = '#2f6b33'; g.font = '22px ' + FD; g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillText('10', 40, 46); g.fillText('10', 472, 86);
+        g.beginPath(); g.arc(84, 64, 26, 0, 7); g.fillStyle = '#d7ecc9'; g.fill(); g.strokeStyle = '#2f6b33'; g.lineWidth = 3; g.stroke(); dot(g, 84, 64, 15, o.col);
+        name(g, o.text, 124, 330, 42, '#1f4d24', { y: 66 });
+      } },
+    { id: 'tag', name: 'Price Tag', blurb: 'Priceless, obviously',
+      draw(g, o) {
+        g.beginPath(); g.moveTo(8, 64); g.lineTo(56, 20); g.lineTo(496, 20); g.quadraticCurveTo(504, 20, 504, 28); g.lineTo(504, 100); g.quadraticCurveTo(504, 108, 496, 108); g.lineTo(56, 108); g.closePath();
+        g.fillStyle = '#f3dfb0'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#a77a3a'; g.stroke();
+        g.beginPath(); g.arc(46, 64, 9, 0, 7); g.fillStyle = '#5b3d1a'; g.fill();
+        dot(g, 92, 64, 17, o.col, '#a77a3a');
+        name(g, o.text, 122, 370, 42, '#4a2f10', { y: 66 });
+      } },
+    { id: 'ribbon', name: 'Ribbon', blurb: 'First prize at the county fair',
+      draw(g, o) {
+        g.fillStyle = '#8f1e2a'; [[8, 40, 60, 40, 40, 64, 60, 88, 8, 88], [504, 40, 452, 40, 472, 64, 452, 88, 504, 88]].forEach(p => { g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.closePath(); g.fill(); });
+        g.fillStyle = '#5e121b'; g.beginPath(); g.moveTo(60, 88); g.lineTo(76, 100); g.lineTo(76, 88); g.fill(); g.beginPath(); g.moveTo(452, 88); g.lineTo(436, 100); g.lineTo(436, 88); g.fill();
+        const gr = g.createLinearGradient(0, 24, 0, 100); gr.addColorStop(0, '#ef4a55'); gr.addColorStop(1, '#c0222f'); g.fillStyle = gr; g.fillRect(60, 24, 392, 76);
+        g.lineWidth = 3; g.setLineDash([6, 5]); g.strokeStyle = 'rgba(255,230,200,.8)'; g.strokeRect(68, 32, 376, 60); g.setLineDash([]);
+        dot(g, 100, 62, 15, o.col, '#fff');
+        name(g, o.text, 126, 300, 40, '#fff', { stroke: '#7d121c', sw: 6, y: 64 });
+      } },
+    { id: 'diamond', name: 'Diamond', blurb: 'Ice cold, with sparkles',
+      draw(g, o) {
+        rr(g, 8, 22, 496, 84, 42); const gr = g.createLinearGradient(0, 22, 512, 106); gr.addColorStop(0, '#e9fbff'); gr.addColorStop(.4, '#9fdcff'); gr.addColorStop(.6, '#d7f4ff'); gr.addColorStop(1, '#6bb8f0'); g.fillStyle = gr; g.fill();
+        g.lineWidth = 4; g.strokeStyle = '#ffffff'; g.stroke();
+        g.save(); g.clip(); g.fillStyle = 'rgba(255,255,255,.45)'; for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(40 + i * 90, 22); g.lineTo(80 + i * 90, 22); g.lineTo(30 + i * 90, 106); g.lineTo(-10 + i * 90, 106); g.fill(); } g.restore();
+        const star = (x, y, r) => { g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, d = i % 2 ? r * .3 : r; g.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); } g.closePath(); g.fillStyle = '#fff'; g.fill(); };
+        star(470, 36, 12); star(488, 88, 8); star(30, 92, 8);
+        dot(g, 56, 64, 18, o.col, '#fff');
+        name(g, o.text, 88, 370, 44, '#143a5c', { stroke: 'rgba(255,255,255,.85)', sw: 5 });
+      } },
+  ];
+  const byId = id => LIST.find(p => p.id === id) || LIST[0];
+  /** A nameplate canvas. o: { text, col (CSS color), active (their turn), win } */
+  function canvas(id, o, cv) {
+    cv = cv || document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); g.clearRect(0, 0, W, H);
+    const p = byId(id), text = (o.text || 'Player') + (o.win ? ' ★' : '');
+    const draw = (c, ox) => { c.save(); c.translate(W / 2, H / 2); c.scale(.92, .92); c.translate(-W / 2, -H / 2); try { p.draw(c, Object.assign({}, o, { text })); } catch (e) { if (!ox) console.warn('nameplate', id, e); } c.restore(); };
+    if (o.active && p.id !== 'default') {
+      // their turn: the plate's own outline glows gold (Classic keeps its gold fill)
+      const off = document.createElement('canvas'); off.width = W; off.height = H; draw(off.getContext('2d'), 1);
+      g.save(); g.shadowColor = '#ffd75e'; g.shadowBlur = 22; g.drawImage(off, 0, 0); g.drawImage(off, 0, 0); g.restore(); g.drawImage(off, 0, 0);
+    } else draw(g);
+    return cv;
+  }
+  window.PLATES = { LIST, byId, canvas, W, H };
+})();
+
 // ---------- catalog and loadout ----------
 (function () {
   const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
@@ -685,7 +792,7 @@
   // every kind the locker shows; `soon` kinds are placeholders for planned content
   const KINDS = [
     { k: 'avatar', sec: 'me', name: 'Avatar' }, { k: 'color', sec: 'me', name: 'Color' },
-    { k: 'accessory', sec: 'me', name: 'Accessory' }, { k: 'nameplate', sec: 'me', name: 'Nameplate', soon: 'Frames, titles' },
+    { k: 'accessory', sec: 'me', name: 'Accessory' }, { k: 'nameplate', sec: 'me', name: 'Nameplate' },
     { k: 'emote', sec: 'moves', name: 'Emote wheel' }, { k: 'victory', sec: 'moves', name: 'Victory screen' }, { k: 'reaction', sec: 'moves', name: 'Reactions', soon: 'Cheer, sad…' },
     { k: 'table', sec: 'table', name: 'Table' }, { k: 'dice', sec: 'table', name: 'Dice' }, { k: 'cardback', sec: 'table', name: 'Card back', soon: 'Patterns, foil' },
     { k: 'buildings', sec: 'table', name: 'Buildings', soon: 'Houses, hotels' }, { k: 'skyline', sec: 'table', name: 'Skyline', soon: 'Sunset, snow…' }, { k: 'celebration', sec: 'table', name: 'Celebration', soon: 'Burst, coins' },
@@ -703,6 +810,7 @@
     hat: [NONE].concat(ACCESSORIES.HATS.map(a => ({ id: a.id, name: a.name, blurb: a.blurb }))),
     face: [NONE].concat(ACCESSORIES.EYES.map(a => ({ id: a.id, name: a.name, blurb: a.blurb }))),
     neck: [NONE].concat(ACCESSORIES.NECK.map(a => ({ id: a.id, name: a.name, blurb: a.blurb }))),
+    nameplate: PLATES.LIST.map(p => ({ id: p.id, name: p.name, blurb: p.blurb })),
     victory: [
       { id: 'default', name: 'Classic', blurb: 'Today’s win screen' },
       { id: 'sold', name: 'SOLD!', blurb: 'Going once, going twice… stamped' },
@@ -712,14 +820,14 @@
       { id: 'hs', name: 'Home Sweet Home', blurb: 'Cross-stitched and framed' },
     ],
   };
-  const DEF = { table: 'default', dice: 'ivory', victory: 'default', hat: 'none', face: 'none', neck: 'none' };
+  const DEF = { table: 'default', dice: 'ivory', victory: 'default', nameplate: 'default', hat: 'none', face: 'none', neck: 'none' };
   const valid = (k, id) => !!(ITEMS[k] && ITEMS[k].some(i => i.id === id));
   const clean = (k, id) => valid(k, id) ? id : DEF[k];
   const WHEEL = 8;
   const cleanWheel = w => { const out = []; for (let i = 0; i < WHEEL; i++) { const id = Array.isArray(w) ? w[i] : null; out.push(valid('emote', id) && !out.includes(id) ? id : null); } return out; };
   function load() {
     let o = {}; try { o = JSON.parse(ls.get('de-loadout') || '{}') || {}; } catch (e) { o = {}; }
-    const L = { table: clean('table', o.table), dice: clean('dice', o.dice), victory: clean('victory', o.victory), hat: clean('hat', o.hat), face: clean('face', o.face), neck: clean('neck', o.neck), wheel: o.wheel ? cleanWheel(o.wheel) : ['rain', 'clap', 'nope', 'mic', 'sweat', null, null, null], looks: Array.isArray(o.looks) ? o.looks.slice(0, 3) : [], look: typeof o.look === 'number' ? o.look : -1 };
+    const L = { table: clean('table', o.table), dice: clean('dice', o.dice), victory: clean('victory', o.victory), nameplate: clean('nameplate', o.nameplate), hat: clean('hat', o.hat), face: clean('face', o.face), neck: clean('neck', o.neck), wheel: o.wheel ? cleanWheel(o.wheel) : ['rain', 'clap', 'nope', 'mic', 'sweat', null, null, null], looks: Array.isArray(o.looks) ? o.looks.slice(0, 3) : [], look: typeof o.look === 'number' ? o.look : -1 };
     return L;
   }
   let L = load();
@@ -732,8 +840,8 @@
     set(k, v) { if (k === 'wheel') L.wheel = cleanWheel(v); else L[k] = clean(k, v); L.look = -1; save(); },
     all: () => JSON.parse(JSON.stringify(L)),
     looks: () => L.looks.slice(), look: () => L.look,
-    saveLook(i, extra) { const lk = Object.assign({ table: L.table, dice: L.dice, victory: L.victory, hat: L.hat, face: L.face, neck: L.neck, wheel: L.wheel.slice() }, extra || {}); if (i == null || i < 0 || i >= L.looks.length) { if (L.looks.length >= 3) L.looks.shift(); L.looks.push(lk); L.look = L.looks.length - 1; } else { L.looks[i] = lk; L.look = i; } save(); return L.look; },
-    useLook(i) { const lk = L.looks[i]; if (!lk) return null; L.table = clean('table', lk.table); L.dice = clean('dice', lk.dice); L.victory = clean('victory', lk.victory); L.wheel = cleanWheel(lk.wheel); ACC.forEach(k => { L[k] = clean(k, lk[k]); }); L.look = i; save(); return lk; },
+    saveLook(i, extra) { const lk = Object.assign({ table: L.table, dice: L.dice, victory: L.victory, nameplate: L.nameplate, hat: L.hat, face: L.face, neck: L.neck, wheel: L.wheel.slice() }, extra || {}); if (i == null || i < 0 || i >= L.looks.length) { if (L.looks.length >= 3) L.looks.shift(); L.looks.push(lk); L.look = L.looks.length - 1; } else { L.looks[i] = lk; L.look = i; } save(); return L.look; },
+    useLook(i) { const lk = L.looks[i]; if (!lk) return null; L.table = clean('table', lk.table); L.dice = clean('dice', lk.dice); L.victory = clean('victory', lk.victory); L.nameplate = clean('nameplate', lk.nameplate); L.wheel = cleanWheel(lk.wheel); ACC.forEach(k => { L[k] = clean(k, lk[k]); }); L.look = i; save(); return lk; },
     isNew, kindNew: k => (ITEMS[k] || []).some(i => isNew(k, i.id)), anyNew: () => Object.keys(ITEMS).some(k => (ITEMS[k] || []).some(i => isNew(k, i.id))),
     markSeen(k, id) { const key = k + '.' + id; if (seen.has(key)) return; seen.add(key); ls.set('de-seen', JSON.stringify([...seen])); },
     ACC,
@@ -742,8 +850,8 @@
     // wire form of a fit, [hat, face, neck], and back; anything unknown becomes an empty slot
     cleanAc: a => ACC.map((k, i) => clean(k, Array.isArray(a) ? a[i] : null)),
     fitOf: a => { const c = Array.isArray(a) ? a : []; return { hat: c[0], face: c[1], neck: c[2] }; },
-    // what the room sees: the seat's dice, victory screen and accessories, and (from the host) the table
-    wire: () => ({ dc: L.dice, vs: L.victory, ac: ACC.map(k => L[k]), tb: L.table }),
+    // what the room sees: the seat's dice, victory screen, accessories and nameplate, and (from the host) the table
+    wire: () => ({ dc: L.dice, vs: L.victory, ac: ACC.map(k => L[k]), np: L.nameplate, tb: L.table }),
     random(k) { const a = ITEMS[k]; return a[Math.random() * a.length | 0].id; },
   };
   window.LOADOUT = LOADOUT;

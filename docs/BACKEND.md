@@ -9,7 +9,8 @@ MQTT relays (rooms and Quick Play only, no accounts or friends).
 | `/room/<id>` | `Room`, one per room | Relays each player's presence (game state, moves, chat) to the others. |
 | `/match` | `Matchmaker`, one | Holds the Quick Play queue and runs the countdowns. |
 | `/social` | `Social`, one | Accounts (Sign in with Apple), friends, requests, online status and invites. |
-| `/health` | | Status JSON for the deploy check. |
+| `/game/<id>` | `Game`, one per Quick Play game | Lab server only (`GAMES=1`): runs the game itself, sends each seat its own view. |
+| `/health` | | Status JSON for the deploy check and `server-pick.js` (`lab`, `games`, `sid`). |
 
 All of it fits the free Workers plan (SQLite-backed Durable Objects, hibernating WebSockets).
 
@@ -18,7 +19,12 @@ All of it fits the free Workers plan (SQLite-backed Durable Objects, hibernating
 - **Rooms:** the room code never leaves the device. The app stretches it with PBKDF2 into an AES-GCM key and an opaque room id. The server only sees that id and ciphertext, keeps presence in memory only, and forgets it when the room empties.
 - **Accounts:** Sign in with Apple with no scopes, so Apple shares no email and no name. The server stores a salted SHA-256 hash of Apple's app-specific user id, the player name, color and avatar, a random friend code, friends, requests and invites (kept 10 minutes). Session tokens are stored hashed.
 - **Friends** see each other's player name, avatar and status (online, in a room lobby with its code, in a game, searching). Nobody else sees anything.
-- **Delete account** (Friends tab) erases every row for that account at once.
+- **Delete account** (Friends tab) erases every row for that account at once, including the stats backup.
+- **Server-run games (lab):** a Quick Play game on the lab server is not end-to-end encrypted, because the server deals
+  the cards and checks the moves. It sees the moves and hands of that game and deletes it 10 minutes after it ends.
+  Friend rooms stay encrypted.
+- **Backups:** signed-in players' stats and Locker are stored with the account (400 KB at most).
+- Sessions last 180 days and renew while in use.
 
 ## Quick Play rules
 
@@ -28,6 +34,13 @@ Settings live in `server/wrangler.jsonc` → `vars` (`QP_COUNTDOWN_SEC`, `QP_TAB
 - Once two are matched, a countdown runs (12 s, 15 s at most). Each new human who joins restarts it.
 - When it ends, or the table (4) is full, the group goes to a fresh room. The first player hosts and fills empty seats with Medium bots, labeled as bots.
 - A player who leaves is replaced by a bot. A player who drops is played by a bot after `dropTakeoverSec` and gets their seat back on return.
+
+## Lab server
+
+The lab repo deploys its own worker, `deal-estate-lab` (`server/wrangler.jsonc`, vars `LAB=1` and `GAMES=1`), at
+`https://deal-estate-lab.dealestateonline.workers.dev`. `.github/workflows/deploy-lab-server.yml` runs the smoke test
+locally, deploys, then checks the live lab server. It needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in this
+repo's secrets. Until it is deployed, the lab client keeps using the live server.
 
 ## Deploying
 
@@ -60,6 +73,7 @@ Without them, deleting an account still erases everything on our server; the pla
 
 ## Later
 
+- Server-run games in friend rooms, so no one at the table can read other hands.
 - **Push notifications** for invites while the app is closed (APNs key plus a small sender in `Social`). Today an invite to an offline friend waits 10 minutes and shows when they open the game.
 - **Sign in with Apple on the website** needs a Services ID and a verified domain; add the Services ID to `APPLE_CLIENT_IDS`.
 - **Remove-ads purchase.** `ads.js` already skips all ads when `localStorage['de-noads'] === '1'`.

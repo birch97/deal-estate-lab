@@ -10,7 +10,14 @@
   const camS = { az: Math.PI / 2, pol: 0.95, rad: 16, tg: V3(0, 0, 0) };
   const camD = { az: Math.PI / 2, pol: 0.95, rad: 16, tg: V3(0, 0, 0) };
   let tableObj = null, tableId = '', warmLight = null, paused = false;
+  const camV = { az: 0, pol: 0, rad: 0, tx: 0, ty: 0, tz: 0 }; // camera spring velocities
   let menu = false, auto = true, lastInput = -99, zoomUntil = 0, zoomSeat = -1, focusP = 0, lobby = true;
+  // Focus changes are settled briefly before the camera commits, so a burst of events doesn't whip it from seat to seat.
+  let focusWant = 0, focusWantAt = -99, focusAt = -99;
+  // Touch state: `held` while a finger is down, `spin` is the leftover orbit speed after a flick.
+  let held = false, spin = 0, lastT = -1, stageEl = null, vw = 1, vh = 1;
+  // Screen space covered by the HUD (top bar, hand and status bar), in CSS px; the camera frames the table in what's left.
+  const hudIn = { top: 0, bot: 0, wantTop: 0, wantBot: 0, next: 0 };
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function texFromCanvas(cv) { const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = R.capabilities.getMaxAnisotropy(); return t; }
@@ -111,23 +118,85 @@
     coin.castShadow = true; coin.position.set(0, 1.5, 6); scene.add(coin);
 
     // input
-    const cvs = R.domElement; let drag = null; const pts = new Map(); let pinch = 0;
-    cvs.addEventListener('pointerdown', e => { pts.set(e.pointerId, [e.clientX, e.clientY]); drag = [e.clientX, e.clientY]; cvs.setPointerCapture(e.pointerId); });
-    cvs.addEventListener('pointermove', e => {
-      if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
-      if (pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) { camD.rad = clamp(camD.rad * pinch / d, 7, 30); } pinch = d; lastInput = clock.elapsedTime; return; }
-      if (!drag) return; const dx = e.clientX - drag[0], dy = e.clientY - drag[1]; drag = [e.clientX, e.clientY];
-      camD.az += dx * 0.006; camD.pol = clamp(camD.pol - dy * 0.005, 0.3, 1.38); lastInput = clock.elapsedTime;
+    // Each finger keeps its own last position, so lifting one finger of a pinch never makes the view jump,
+    // and a new touch clears any finger iOS never reported as lifted (that stuck finger turned drags into zooms).
+    stageEl = el;
+    const cvs = R.domElement; const pts = new Map(); let pinch = 0, mid = null, travel = 0, lastMove = 0, flick = 0;
+    const takeOver = () => { // the first manual move starts from what is on screen, not from where auto was heading
+      if (clock.elapsedTime - lastInput > 7) { camD.az = camS.az; camD.pol = camS.pol; camD.rad = camS.rad; camD.tg.copy(camS.tg); }
+      lastInput = clock.elapsedTime;
+    };
+    cvs.addEventListener('pointerdown', e => {
+      if (e.isPrimary || e.pointerType === 'mouse') pts.clear();
+      pts.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; mid = null; travel = 0; flick = 0; spin = 0; held = true;
+      try { cvs.setPointerCapture(e.pointerId); } catch (x) { }
     });
-    const up = e => { pts.delete(e.pointerId); pinch = 0; if (!pts.size) drag = null; };
-    cvs.addEventListener('pointerup', up); cvs.addEventListener('pointercancel', up);
-    cvs.addEventListener('wheel', e => { e.preventDefault(); camD.rad = clamp(camD.rad * (1 + Math.sign(e.deltaY) * 0.08), 7, 30); lastInput = clock.elapsedTime; }, { passive: false });
+    cvs.addEventListener('pointermove', e => {
+      const prev = pts.get(e.pointerId); if (!prev) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pts.size >= 2) {
+        const [a, b] = [...pts.values()]; const d = Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])), cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2;
+        if (pinch) { takeOver(); camD.rad = clamp(camD.rad * pinch / d, 7, radMax()); camD.az += (cx - mid[0]) * 0.006; camD.pol = clamp(camD.pol - (cy - mid[1]) * 0.005, 0.3, 1.38); }
+        pinch = d; mid = [cx, cy]; travel = 99; return;
+      }
+      const dx = e.clientX - prev[0], dy = e.clientY - prev[1]; travel += Math.abs(dx) + Math.abs(dy);
+      if (travel < 5) return; // a tap on the table doesn't take the camera off auto
+      takeOver(); camD.az += dx * 0.006; camD.pol = clamp(camD.pol - dy * 0.005, 0.3, 1.38);
+      const now = performance.now(), sec = Math.max(8, now - lastMove) / 1000; lastMove = now;
+      flick = flick * 0.4 + (dx * 0.006 / sec) * 0.6;
+    });
+    const up = e => {
+      if (!pts.delete(e.pointerId)) return; pinch = 0; mid = null;
+      if (!pts.size) { held = false; if (travel >= 5 && performance.now() - lastMove < 70 && e.type === 'pointerup') spin = clamp(flick, -5, 5); }
+    };
+    cvs.addEventListener('pointerup', up); cvs.addEventListener('pointercancel', up); cvs.addEventListener('lostpointercapture', up);
+    cvs.addEventListener('gesturestart', e => e.preventDefault());
+    cvs.addEventListener('wheel', e => { e.preventDefault(); takeOver(); const k = e.deltaMode === 1 ? 16 : 1; camD.rad = clamp(camD.rad * Math.exp(clamp(e.deltaY * k, -80, 80) * 0.003), 7, radMax()); }, { passive: false });
 
     const ro = new ResizeObserver(resize); ro.observe(el); resize();
-    function resize() { const w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight; R.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+    function resize() { const w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight; vw = w; vh = h; hudIn.next = 0; R.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
     R.setAnimationLoop(frame);
   }
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+  // Critically damped spring (no overshoot): eases in and out, and gives the same path at 60 or 120 frames a second.
+  function damp(cur, tgt, k, T, dt) {
+    const w = 2 / Math.max(1e-3, T), x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+    const ch = cur - tgt, tmp = (camV[k] + w * ch) * dt;
+    camV[k] = (camV[k] - w * tmp) * e;
+    return tgt + (ch + tmp) * e;
+  }
+  // How far the camera sits so a patch of table of radius r fits the part of the screen the HUD leaves uncovered.
+  // It follows the real screen shape, so a taller phone or a new notch size keeps the same framing.
+  function fitRad(r) {
+    const tv = Math.tan(cam.fov * Math.PI / 360), visH = Math.max(vh * 0.45, vh - (hudIn.top + hudIn.bot) * 0.5);
+    const half = Math.min(Math.atan(tv * visH / vh), Math.atan(tv * vw / vh));
+    return clamp(r / Math.sin(half), 7, 60);
+  }
+  function radMax() { return Math.max(30, fitRad(5.2) * 1.2); }
+  function measureHud(t) {
+    if (t < hudIn.next) return; hudIn.next = t + 0.5;
+    let top = 0, bot = 0; const hud = document.getElementById('hud');
+    if (!lobby && hud && hud.classList.contains('on')) {
+      const tp = document.getElementById('top'), bar = document.getElementById('bar'), hand = document.getElementById('hand');
+      if (tp && tp.offsetParent) top = tp.getBoundingClientRect().bottom;
+      let y = vh;
+      if (bar && bar.offsetParent) y = Math.min(y, bar.getBoundingClientRect().top);
+      if (hand && hand.offsetParent) for (const c of hand.children) { const r = c.getBoundingClientRect(); if (r.height && r.top < y) y = r.top; }
+      bot = vh - y;
+    }
+    hudIn.wantTop = clamp(top, 0, vh * 0.2); hudIn.wantBot = clamp(bot, 0, vh * 0.4);
+  }
+  // Would this seat's avatar stand between the camera and what it's looking at?
+  const _p = V3(0, 0, 0);
+  function blocksView(i, hidden) {
+    const m = hidden ? 0.15 : 0, base = local(i, 0, AVR);
+    if (cam.position.distanceToSquared(base) > cam.position.distanceToSquared(camS.tg)) return false;
+    for (const y of [-1.4, 0.2, 1.5]) {
+      _p.set(base.x, y, base.z).project(cam);
+      if (_p.z < 1 && Math.abs(_p.x) < 1.1 + m && _p.y < 0.45 + m && _p.y > -1.25) return true;
+    }
+    return false;
+  }
   const qFor = (yaw, up, tilt) => { const q = new T.Quaternion().setFromAxisAngle(V3(0, 1, 0), yaw); const qx = new T.Quaternion().setFromAxisAngle(V3(1, 0, 0), up ? -Math.PI / 2 + (tilt || 0) : Math.PI / 2 - (tilt || 0)); return q.multiply(qx); };
 
   // seat math
@@ -265,12 +334,17 @@
     });
   }
 
+  function wantFocus(pi) { if (pi !== focusWant) { focusWant = pi; focusWantAt = clock ? clock.elapsedTime : 0; } }
   function focus(pi, kind) {
     if (pi == null || pi < 0) return;
-    focusP = pi;
-    if (kind === 'set' || kind === 'win' || kind === 'stole' || kind === 'brk') { zoomUntil = clock.elapsedTime + (kind === 'win' ? 6 : 2.6); zoomSeat = pi; }
+    wantFocus(pi);
+    if (kind === 'set' || kind === 'win' || kind === 'stole' || kind === 'brk') {
+      const t = clock.elapsedTime;
+      // a win always takes the shot; otherwise a new big moment doesn't cut away from one that just started
+      if (kind === 'win' || t >= zoomUntil || zoomSeat === pi || t > zoomUntil - 1.6) { zoomUntil = t + (kind === 'win' ? 6 : 2.6); zoomSeat = pi; }
+    }
   }
-  function setFocus(pi) { if (pi != null && pi >= 0) focusP = pi; }
+  function setFocus(pi) { if (pi != null && pi >= 0) wantFocus(pi); }
   function setAuto(v) { auto = v; lastInput = -99; }
 
   function burst(pi, color, count) {
@@ -296,9 +370,12 @@
   }
 
   let frameErr = 0;
-  function frame() { try { frameInner(); } catch (e) { if (frameErr++ < 3) console.error('frame', e); } }
-  function frameInner() {
-    const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  function frame(time) { try { frameInner(time); } catch (e) { if (frameErr++ < 3) console.error('frame', e); } }
+  function frameInner(time) {
+    // Step time by the display's frame timestamps rather than when this code happens to run: steadier on 120 Hz screens.
+    const now = typeof time === 'number' ? time : performance.now();
+    const dt = lastT < 0 ? 1 / 60 : clamp((now - lastT) / 1000, 0, 0.05); lastT = now;
+    clock.elapsedTime += dt; const t = clock.elapsedTime;
     if (paused) return;
     if (tableObj) tableObj.tick(t);
     // card tweens
@@ -315,12 +392,13 @@
     // coin
     if (st && st.ph === 'play') { const p = seatCenter(st.turn).add(V3(0, 0, 0)); const tp = local(st.turn, 0, seatR() + 3.5).setY(1.75); coin.position.lerp(tp, 1 - Math.exp(-dt * 3)); coin.visible = true; }
     else { coin.position.lerp(V3(0, 2.4 + Math.sin(t) * .2, 0), 1 - Math.exp(-dt * 2)); coin.visible = !!(st && st.ph === 'over') || (lobby && !menu); }
-    coin.rotation.z = Math.PI / 2; coin.rotation.y += dt * 2.4; coin.position.y += Math.sin(t * 2.5) * 0.002;
-    stepDice(t);
+    coin.rotation.z = Math.PI / 2; coin.rotation.y += dt * 2.4; coin.position.y += Math.sin(t * 2.5) * 0.12 * dt;
+    stepDice(t, dt);
     Object.keys(avs).forEach(k => {
       const i = +k, A = avs[k];
-      let d = seatAngle(i) - camS.az; d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
-      const want = d < 0.5 && camS.rad < 22 && !A.a.emoting ? 0.01 : 1.25;
+      // step aside only when actually in the way on screen, with a little slack so it doesn't flicker at the edge
+      A.hid = !A.a.emoting && blocksView(i, A.hid);
+      const want = A.hid ? 0.01 : 1.25;
       A.s += (want - A.s) * (1 - Math.exp(-dt * 6)); A.a.root.scale.setScalar(Math.max(0.01, A.s));
       A.a.update(t, dt, !!(st && st.ph === 'play' && st.turn === i));
     });
@@ -334,28 +412,47 @@
         m.position.lerpVectors(u.a, u.b, k); m.position.y += Math.sin(Math.PI * k) * 2.2; m.rotation.x += dt * 12; continue;
       }
       u.life -= dt; if (u.life <= 0) { scene.remove(m); fx.splice(i, 1); continue; }
-      u.v.y -= 9 * dt; u.v.multiplyScalar(0.985); m.position.addScaledVector(u.v, dt);
+      u.v.y -= 9 * dt; u.v.multiplyScalar(Math.pow(0.985, dt * 60)); m.position.addScaledVector(u.v, dt);
       if (m.position.y < 0.02) { m.position.y = 0.02; u.v.set(0, 0, 0); }
       m.rotation.x += u.r.x * dt; m.rotation.y += u.r.y * dt;
     }
     // camera
     const asp = cam.aspect; const far = asp < 0.8 ? 1.55 : asp < 1.2 ? 1.25 : 1;
+    measureHud(t);
+    const hk = 1 - Math.exp(-dt * 4); hudIn.top += (hudIn.wantTop - hudIn.top) * hk; hudIn.bot += (hudIn.wantBot - hudIn.bot) * hk;
+    if (held) lastInput = t;
+    if (spin) { camD.az += spin * dt; spin *= Math.exp(-dt * 3); lastInput = t; if (Math.abs(spin) < 0.03) spin = 0; }
     const idle = t - lastInput > 7;
+    // settle focus: take a new seat once it has been wanted for a moment, and hold each seat long enough to read it
+    if (focusWant !== focusP && t - focusWantAt > 0.35 && t - focusAt > 1.2) { focusP = focusWant; focusAt = t; }
+    let slow = 0.75; // seconds the springs take to settle; quick when following a finger
+    if (!idle) slow = 0.09;
     if (lobby) { if (idle) { if (!menu) camD.az += dt * 0.06; else camD.az = 2.25; camD.pol = menu ? 1.1 : 0.95; camD.rad = (menu ? 15 : 19) * far; } const sh = menu && asp > 1.1 ? 4.2 : 0; camD.tg.set(-Math.sin(camS.az) * sh, menu ? 0.6 : 0, Math.cos(camS.az) * sh); }
-    else if (st && st.ph === 'roll' && auto && idle) { let d = seatAngle(me) - camD.az; d = Math.atan2(Math.sin(d), Math.cos(d)); camD.az += d * (1 - Math.exp(-dt * 1.4)); camD.pol = 0.68; camD.rad = 14 * far; camD.tg.set(0, 0, 0); }
+    else if (st && st.ph === 'roll' && auto && idle) { camD.az = camS.az + wrapA(seatAngle(me) - camS.az); camD.pol = 0.68; camD.rad = Math.max(14, fitRad(3.75)); camD.tg.set(0, 0, 0); slow = 0.9; }
     else if (auto && idle) {
       const zoom = t < zoomUntil;
       const fp = zoom ? zoomSeat : focusP;
-      const aim = seatAngle(fp);
-      let d = aim + Math.sin(t * 0.13) * 0.16 - camD.az; d = Math.atan2(Math.sin(d), Math.cos(d)); camD.az += d * (1 - Math.exp(-dt * 1.4));
-      camD.pol = zoom ? 0.82 : 0.98; camD.rad = (zoom ? 13 : 17.5) * far;
+      const dAz = wrapA(seatAngle(fp) + Math.sin(t * 0.13) * 0.08 - camS.az);
+      // a long swing to the far side lifts the camera over the middle, so it arcs past the avatars instead of skimming the felt
+      const swing = clamp((Math.abs(dAz) - 0.6) / 2.2, 0, 1);
+      camD.az = camS.az + dAz;
+      camD.pol = (zoom ? 0.82 : 0.98) - 0.3 * swing; camD.rad = Math.max(zoom ? 13 : 17.5, fitRad(zoom ? 3.5 : 4.7)) * (1 + 0.1 * swing); // wide screens keep their old distances
       camD.tg.copy(seatCenter(fp).multiplyScalar(zoom ? 0.55 : 0.22));
+      slow = zoom ? 0.6 : 0.85;
     }
-    const k = menu && idle ? 1 : 1 - Math.exp(-dt * 3.2);
-    let d = camD.az - camS.az; d = Math.atan2(Math.sin(d), Math.cos(d)); camS.az += d * k;
-    camS.pol += (camD.pol - camS.pol) * k; camS.rad += (camD.rad - camS.rad) * k; camS.tg.lerp(camD.tg, k);
+    if (menu && idle) { camS.az = camD.az; camS.pol = camD.pol; camS.rad = camD.rad; camS.tg.copy(camD.tg); for (const k in camV) camV[k] = 0; }
+    else {
+      camS.az = damp(camS.az, camS.az + wrapA(camD.az - camS.az), 'az', slow, dt);
+      camS.pol = damp(camS.pol, camD.pol, 'pol', slow, dt); camS.rad = damp(camS.rad, camD.rad, 'rad', slow, dt);
+      camS.tg.set(damp(camS.tg.x, camD.tg.x, 'tx', slow, dt), damp(camS.tg.y, camD.tg.y, 'ty', slow, dt), damp(camS.tg.z, camD.tg.z, 'tz', slow, dt));
+    }
+    // keep the angles small so they never lose precision after a long game of dragging
+    if (Math.abs(camS.az) > 20) { const w = camS.az - wrapA(camS.az); camS.az -= w; camD.az -= w; }
     cam.position.set(camS.tg.x + camS.rad * Math.sin(camS.pol) * Math.cos(camS.az), camS.tg.y + camS.rad * Math.cos(camS.pol), camS.tg.z + camS.rad * Math.sin(camS.pol) * Math.sin(camS.az));
     cam.lookAt(camS.tg);
+    // aim the lens at the middle of the uncovered part of the screen, not behind the hand
+    const off = (hudIn.bot - hudIn.top) / 2;
+    if (Math.abs(off) > 0.5) cam.setViewOffset(vw, vh, 0, off, vw, vh); else if (cam.view && cam.view.enabled) cam.clearViewOffset();
     R.render(scene, cam);
   }
 
@@ -396,10 +493,10 @@
     d.m.position.copy(p0); d.m.visible = true; d.m.scale.setScalar(1);
   }
   function clearDice(delay) { diceClearAt = clock.elapsedTime + (delay || 0); }
-  function stepDice(t) {
+  function stepDice(t, dt) {
     Object.keys(dice).forEach(k => {
       const d = dice[k], tw = d.tw;
-      if (diceClearAt && t > diceClearAt) { const s = Math.max(0, d.m.scale.x - 0.06); d.m.scale.setScalar(s); if (s <= 0) { scene.remove(d.m); delete dice[k]; } return; }
+      if (diceClearAt && t > diceClearAt) { const s = Math.max(0, d.m.scale.x - 3.6 * dt); d.m.scale.setScalar(s); if (s <= 0) { scene.remove(d.m); delete dice[k]; } return; }
       if (!tw) return;
       const u = clamp((t - tw.t0) / tw.d, 0, 1), e = 1 - Math.pow(1 - u, 3);
       d.m.position.lerpVectors(tw.p0, tw.p1, e);
@@ -413,5 +510,5 @@
   function react(pi, k) { const A = avs[pi]; if (A) A.a.react(k, clock.elapsedTime); }
   function emote(pi, id) { const A = avs[pi]; return !!(A && A.a.emote && A.a.emote(id, clock.elapsedTime)); }
   function renderer() { return R; }
-  window.SCENE = { renderer, react, emote, setTable, setPaused(v) { paused = !!v; if (!v && clock) clock.getDelta(); }, get tableId() { return tableId; }, rollDie, clearDice, setMenu(v) { menu = v; }, init, layout, focus, setFocus, setAuto, burst, coins, get auto() { return auto; } };
+  window.SCENE = { renderer, react, emote, setTable, setPaused(v) { paused = !!v; if (!v) lastT = -1; }, get tableId() { return tableId; }, rollDie, clearDice, setMenu(v) { menu = v; }, init, layout, focus, setFocus, setAuto, burst, coins, get auto() { return auto; } };
 })();

@@ -61,6 +61,7 @@
   const LV_HINT = ['Plays fast and loose. Good for learning the cards.', 'Plans each play, pays smart and saves Nope! for big hits.', 'Plans whole turns, guards its properties, counts cards and hunts the leader.'];
   let lastLogN = 0, prevHand = new Set(), lastErrN = 0;
   const seat = () => S ? S.p.findIndex(p => p.id === myPid) : -1;
+  if (/[?&]e2e=1/.test(location.search)) window.__de = { S: () => S, seat: () => seat(), send: m => send(m) };   // browser tests only
   const isHost = () => mode === 'host' || mode === 'local';
   // Quick Play: qp is the search / countdown / joining state shown on the #qp screen; S.qp marks a Quick Play game.
   const QPC = Object.assign({ countdownSec: 12, tableSize: 4, botLevel: 'medium', dropTakeoverSec: 10, botsAfterSec: 20 }, (window.DE_CONFIG || {}).quickPlay || {});

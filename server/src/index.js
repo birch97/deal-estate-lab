@@ -12,7 +12,7 @@ import DEmod from '../../engine.js';
 const DE = DEmod && DEmod.apply ? DEmod : globalThis.DE;
 
 const VERSION = '2';
-const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+const json = (o, status = 200, extra) => new Response(JSON.stringify(o), { status, headers: Object.assign({ 'content-type': 'application/json', 'cache-control': 'no-store' }, extra || {}) });
 const TE = new TextEncoder();
 const b64url = u => { let s = ''; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const unb64url = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
@@ -47,7 +47,8 @@ export default {
     const url = new URL(req.url);
     const p = url.pathname.replace(/\/+$/, '') || '/';
     // games: 1 tells the app this server can run Quick Play games itself (env GAMES = '1'); lab: 1 marks the lab server.
-    if (p === '/' || p === '/health') return json(Object.assign({ ok: true, service: 'deal-estate', v: VERSION, sid: 1 }, env.GAMES === '1' ? { games: 1 } : {}, env.LAB === '1' ? { lab: 1 } : {}));
+    // the app reads /health from its own web page to choose a server, so it must be readable from any site
+    if (p === '/' || p === '/health') return json(Object.assign({ ok: true, service: 'deal-estate', v: VERSION, sid: 1 }, env.GAMES === '1' ? { games: 1 } : {}, env.LAB === '1' ? { lab: 1 } : {}), 200, { 'access-control-allow-origin': '*' });
     const ws = (req.headers.get('Upgrade') || '').toLowerCase() === 'websocket';
     let m;
     if ((m = /^\/room\/([a-f0-9]{32})$/.exec(p))) {

@@ -14,7 +14,7 @@
   // ---------------- 3D stage ----------------
   let R = null, cv = null, sc = null, cam = null, raf = 0, clock = null;
   const ST = { mode: 'avatar', av: -1, avObj: null, table: '', tableObj: null, spin: 0, dice: 'ivory', die: null, dieT: -9, emote: null, emoteT: -99, hue: 0, host: null };
-  let ped = null, pedRing = null, avG = null, tblG = null, cards = null;
+  let ped = null, pedRing = null, avG = null, tblG = null, cards = null, plate = null;
   function ensure() {
     if (R) return true;
     try {
@@ -52,6 +52,15 @@
     if (ST.avObj) { avG.remove(ST.avObj.root); ST.avObj.dispose(); }
     ST.avObj = window.AV.make(i); ST.av = i; ST.avObj.root.traverse(m => { if (m.isMesh) m.castShadow = true; }); avG.add(ST.avObj.root); ST.emote = null;
   }
+  // the nameplate floating over the avatar, as it looks at the table
+  function setPlate(id, hue) {
+    const me = H.me(), key = id + '|' + (me.name || 'Player') + '|' + hue + '|' + (!document.fonts || document.fonts.check('40px "Lilita One"'));
+    if (plate && plate.userData.key === key) return;
+    if (!plate) { plate = new T.Sprite(new T.SpriteMaterial({ transparent: true, depthWrite: false })); sc.add(plate); }
+    if (plate.material.map) plate.material.map.dispose();
+    plate.material.map = tex(window.PLATES.canvas(id, { text: me.name || 'Player', col: H.hsl(hue) })); plate.material.needsUpdate = true; plate.userData.key = key;
+  }
+  function plateURL(id) { const me = H.me(); return window.PLATES.canvas(id, { text: me.name || 'Player', col: H.hsl(me.hue) }).toDataURL('image/png'); }
   function setTableObj(id) {
     if (ST.table === id && ST.tableObj) return;
     if (ST.tableObj) { tblG.remove(ST.tableObj.group); disposeTree(ST.tableObj.group); }
@@ -68,6 +77,8 @@
     setTableObj(o.table || LO.get('table'));
     pedRing.material.color.set(H.hsl(o.hue != null ? o.hue : me.hue)); ST.glow.material.color.set(H.hsl(o.hue != null ? o.hue : me.hue));
     ST.dice = o.dice || LO.get('dice');
+    if (mode === 'plate') setPlate(o.plate || LO.get('nameplate'), o.hue != null ? o.hue : me.hue);
+    if (plate) plate.visible = mode === 'plate';
     if (mode === 'emote' && o.emote) { ST.emoteId = o.emote; ST.emoteT = -99; }
     if (mode !== 'emote') ST.emoteId = null;
     layoutStage(); resize();
@@ -75,7 +86,7 @@
   }
   function layoutStage() {
     const m = ST.mode, tg = ST.tableObj.group;
-    const showAv = m === 'avatar' || m === 'emote' || m === 'acc';
+    const showAv = m === 'avatar' || m === 'emote' || m === 'acc' || m === 'plate';
     avG.visible = ped.visible = showAv; cards.visible = m === 'table';
     if (cards.parent !== tg) tg.add(cards);
     if (showAv) { tg.position.set(0, -1.6, -9.5); tg.scale.setScalar(.75); }
@@ -97,10 +108,11 @@
     const w = ST.host.clientWidth, h = ST.host.clientHeight; if (Math.abs(cam.aspect - w / Math.max(h, 1)) > .01) resize();
     const m = ST.mode, A = ST.avObj;
     if (ST.tableObj) ST.tableObj.tick(t);
-    if (m === 'avatar' || m === 'emote' || m === 'acc') {
+    if (m === 'avatar' || m === 'emote' || m === 'acc' || m === 'plate') {
       const top = A ? A.top : 3;
       if (m === 'acc') { cam.position.set(0, top * .62 + 1.2, 8.4); cam.lookAt(0, top * .58 + .1, 0); }
       else if (m === 'emote') { cam.position.set(1.8, top * .75 + 1.6, 8.8); cam.lookAt(0, top * .72 + .15, 0); }
+      else if (m === 'plate') { cam.position.set(0, top * .7 + 1.9, 12.6); cam.lookAt(0, top * .62 + .45, 0); if (plate) { plate.position.set(0, top + 1, 0); plate.scale.set(4.6, 1.15, 1); } }
       else { cam.position.set(0, top * .6 + 1.6, 11.8); cam.lookAt(0, top * .46 + .2, 0); }
       avG.rotation.y = ST.spin + (m !== 'emote' ? Math.sin(t * .5) * .25 : 0);
       ST.tableObj.group.rotation.y = t * .05;
@@ -206,8 +218,9 @@
       else if (k === 'emote') { const n = LO.get('wheel').filter(Boolean).length; art = `<span class="ring" style="background:conic-gradient(var(--gold) ${n / 8 * 360}deg,rgba(255,255,255,.12) 0);"><span style="position:absolute;inset:16%;border-radius:50%;background:#0f2a3a;display:grid;place-items:center">${n}/8</span></span>`; }
       else if (k === 'victory') art = '<span class="art" data-vsmini="' + esc(LO.get('victory')) + '"></span>';
       else if (k === 'accessory') { const f = LO.fit(), n = LO.ACC.filter(s => f[s] !== 'none').length; art = `<img alt="" src="${thumb('fit', ACCESSORIES.key(f))}" style="background:radial-gradient(circle at 50% 62%,#1d4a62,#0f2a3a)"><span class="lk-cnt">${n}/3</span>`; }
+      else if (k === 'nameplate') art = `<img alt="" class="lk-plate" src="${plateURL(LO.get(k))}">`;
       else art = `<img alt="" src="${thumb(k, LO.get(k))}">`;
-      const nw = k === 'accessory' ? LO.ACC.some(s => LO.kindNew(s)) : (k === 'emote' || k === 'victory' || k === 'table' || k === 'dice') && LO.kindNew(k);
+      const nw = k === 'accessory' ? LO.ACC.some(s => LO.kindNew(s)) : (k === 'emote' || k === 'victory' || k === 'table' || k === 'dice' || k === 'nameplate') && LO.kindNew(k);
       return `<button type="button" class="lk-tile" data-kind="${k}" aria-label="${esc(K.name)}">${art}${nw ? '<span class="lk-new">NEW</span>' : ''}<span class="lab">${esc(K.name)}</span></button>`;
     };
     $('#lkSecs').innerHTML = LO.SECS.map(S => { const ks = LO.KINDS.filter(k => k.sec === S.s); return `<section class="lk-sec"><h3>${esc(S.name)}<small>${esc(S.note)}</small></h3><div class="lk-tiles ${ks.length === 4 ? 'c4' : ''}">${ks.map(k => tile(k.k)).join('')}</div></section>`; }).join('');
@@ -215,7 +228,7 @@
     stage($('#lkStage'), 'avatar');
   }
   function fillMinis(el) { requestAnimationFrame(() => el.querySelectorAll('[data-vsmini]').forEach(a => { a.innerHTML = ''; a.appendChild(vsMini(a.dataset.vsmini, a.clientWidth || 100, a.clientHeight || 0)); })); }
-  const pickNote = { avatar: 'Seen by everyone at the table.', color: 'Your seat ring, name tag and chat color.', table: 'Your table is used when you host. Guests see it too.', dice: 'Your dice, when you roll for first turn. Everyone sees them.', victory: 'Everyone in the room sees the winner’s screen.', accessory: 'Wear one of each, or None. Everyone at the table sees them.' };
+  const pickNote = { nameplate: 'The badge over your avatar with your name. Everyone at the table sees it.', avatar: 'Seen by everyone at the table.', color: 'Your seat ring, name tag and chat color.', table: 'Your table is used when you host. Guests see it too.', dice: 'Your dice, when you roll for first turn. Everyone sees them.', victory: 'Everyone in the room sees the winner’s screen.', accessory: 'Wear one of each, or None. Everyone at the table sees them.' };
   function items(k) {
     const me = H.me();
     if (k === 'avatar') return window.AV.LIST.map((d, i) => ({ id: i, name: d.name, blurb: d.blurb }));
@@ -236,7 +249,7 @@
     P.innerHTML = `<div class="lk-head"><button type="button" class="lk-back" data-act="back" aria-label="Back">‹</button><h2>${esc(K.name)}</h2></div>
       <div class="lk-big" id="lkBig">${k === 'victory' ? '<button type="button" class="play" data-act="vsplay">▶ Play the full moment</button>' : ''}<div class="cap"><b>${esc(k === 'color' ? 'Seat color' : it.name)}</b><small>${esc(k === 'color' ? 'Rings your seat and name tag' : it.blurb || '')}</small></div></div>
       <p class="lk-note">${esc(pickNote[k] || '')}</p>
-      <div class="lk-grid ${tall ? 'tall' : ''}">${list.map(i => cell(k, i, taken)).join('')}${k === 'table' || k === 'dice' || k === 'victory' ? '<div class="lk-cell next">Next drop</div>' : ''}</div>
+      <div class="lk-grid ${tall ? 'tall' : ''} ${k === 'nameplate' ? 'wide' : ''}">${list.map(i => cell(k, i, taken)).join('')}${k === 'table' || k === 'dice' || k === 'victory' || k === 'nameplate' ? '<div class="lk-cell next">Next drop</div>' : ''}</div>
       <button type="button" class="gold lk-eq" data-act="equip" ${sel === equipped(k) ? 'disabled' : ''}>${sel === equipped(k) ? 'Equipped' : 'Equip' + (k === 'victory' ? ' ' + esc(it.name) : '')}</button>`;
     const big = $('#lkBig');
     if (k === 'victory') { const a = document.createElement('div'); a.className = 'mini'; big.prepend(a); requestAnimationFrame(() => { const w = big.clientWidth, h = big.clientHeight; const m = vsMini(sel, w); const sk = m.firstChild; const scale = Math.min(w / 390, h / 600); sk.style.transform = `translate(${(w - 390 * scale) / 2}px,${(h - 844 * scale) / 2 + 60 * scale}px) scale(${scale})`; a.replaceWith(m); }); }
@@ -244,6 +257,7 @@
     else if (k === 'dice') stage(big, 'dice', { dice: sel });
     else if (k === 'avatar') stage(big, 'avatar', { av: sel });
     else if (k === 'color') stage(big, 'avatar', { hue: sel });
+    else if (k === 'nameplate') stage(big, 'plate', { plate: sel });
     if (k === 'victory') fillMinis(P);
   }
   function cell(k, i, taken) {
@@ -252,6 +266,7 @@
     if (k === 'avatar') art = `<img alt="" src="${H.avImg(i.id)}" style="object-fit:contain">`;
     else if (k === 'color') art = `<span class="sw" style="background:${H.hsl(i.id)}"></span>`;
     else if (k === 'victory') art = `<span class="mini" data-vsmini="${esc(i.id)}"></span>`;
+    else if (k === 'nameplate') art = `<img alt="" class="lk-plate" src="${plateURL(i.id)}">`;
     else art = `<img alt="" src="${thumb(k, i.id)}">`;
     const tk = k === 'avatar' && taken.has(i.id) && !on;
     return `<button type="button" class="lk-cell ${tk ? 'taken' : ''}" data-id="${esc(String(i.id))}" aria-pressed="${pr}" aria-label="${esc(i.name)}${on ? ', equipped' : ''}">${art}${on ? '<span class="on">✓</span>' : ''}${nw ? '<span class="lk-new">NEW</span>' : ''}${k === 'color' ? '' : `<span class="lab">${esc(i.name)}</span>`}</button>`;
@@ -330,7 +345,7 @@
   function randomize() {
     const taken = H.taken(); const avs = window.AV.LIST.map((_, i) => i).filter(i => !taken.has(i));
     H.setAv(avs[Math.random() * avs.length | 0]); H.setHue(H.HUES[Math.random() * H.HUES.length | 0]);
-    ['table', 'dice', 'victory'].forEach(k => LO.set(k, LO.random(k)));
+    ['table', 'dice', 'victory', 'nameplate'].forEach(k => LO.set(k, LO.random(k)));
     LO.ACC.forEach(k => LO.set(k, Math.random() < .6 ? LO.random(k) : 'none'));
     H.changed('all'); renderHome(); playEmote(LO.get('wheel').filter(Boolean)[0] || 'rain');
   }

@@ -186,17 +186,6 @@
     }
     hudIn.wantTop = clamp(top, 0, vh * 0.2); hudIn.wantBot = clamp(bot, 0, vh * 0.4);
   }
-  // Would this seat's avatar stand between the camera and what it's looking at?
-  const _p = V3(0, 0, 0);
-  function blocksView(i, hidden) {
-    const m = hidden ? 0.15 : 0, base = local(i, 0, AVR);
-    if (cam.position.distanceToSquared(base) > cam.position.distanceToSquared(camS.tg)) return false;
-    for (const y of [-1.4, 0.2, 1.5]) {
-      _p.set(base.x, y, base.z).project(cam);
-      if (_p.z < 1 && Math.abs(_p.x) < 1.1 + m && _p.y < 0.45 + m && _p.y > -1.25) return true;
-    }
-    return false;
-  }
   const qFor = (yaw, up, tilt) => { const q = new T.Quaternion().setFromAxisAngle(V3(0, 1, 0), yaw); const qx = new T.Quaternion().setFromAxisAngle(V3(1, 0, 0), up ? -Math.PI / 2 + (tilt || 0) : Math.PI / 2 - (tilt || 0)); return q.multiply(qx); };
 
   // seat math
@@ -269,6 +258,7 @@
     syncDecor(S);
   }
 
+  const plateCache = new Map(); // name badges are redrawn only when the name, color, style or turn changes
   function houseModel(hotel) {
     const g = new T.Group();
     if (!hotel) {
@@ -322,15 +312,13 @@
     // labels
     labels.forEach(l => { scene.remove(l); l.material.map.dispose(); l.material.dispose(); }); labels = [];
     if (S && S.p.length) S.p.forEach((P, i) => {
-      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const g = cv.getContext('2d');
-      const active = S.turn === i && S.ph === 'play';
-      g.fillStyle = active ? '#f4c860' : 'rgba(10,20,48,.82)'; g.beginPath(); g.roundRect(8, 24, 496, 80, 40); g.fill();
-      g.fillStyle = 'hsl(' + P.hu + ' 75% 55%)'; g.beginPath(); g.arc(56, 64, 22, 0, 7); g.fill();
-      g.fillStyle = active ? '#1b1b1b' : '#fff'; g.font = '44px "Lilita One", "Arial Black", sans-serif'; g.textBaseline = 'middle';
-      g.fillText(P.n + (i === S.win ? '  ★' : ''), 92, 66);
+      const active = S.turn === i && S.ph === 'play', col = 'hsl(' + P.hu + ' 75% 55%)';
+      const lk = [P.np, P.n, col, active, i === S.win].join('|');
+      let cv = plateCache.get(lk);
+      if (!cv) { cv = window.PLATES ? PLATES.canvas(P.np, { text: P.n, col, active, win: i === S.win }) : document.createElement('canvas'); if (plateCache.size > 40) plateCache.clear(); if (!document.fonts || document.fonts.check('40px "Lilita One"')) plateCache.set(lk, cv); }
       const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace;
       const sp = new T.Sprite(new T.SpriteMaterial({ map: t, depthWrite: false, transparent: true }));
-      sp.scale.set(2.6, 0.65, 1); sp.position.copy(local(i, 0, AVR)).setY(3.05); scene.add(sp); labels.push(sp);
+      sp.userData.active = active; sp.scale.set(2.6, 0.65, 1); sp.position.copy(local(i, 0, AVR)).setY(3.05); scene.add(sp); labels.push(sp);
     });
   }
 
@@ -396,13 +384,12 @@
     stepDice(t, dt);
     Object.keys(avs).forEach(k => {
       const i = +k, A = avs[k];
-      // step aside only when actually in the way on screen, with a little slack so it doesn't flicker at the edge
-      A.hid = !A.a.emoting && blocksView(i, A.hid);
-      const want = A.hid ? 0.01 : 1.25;
+      const want = 1.25; // avatars always stay full size, so emotes and reactions are always visible
       A.s += (want - A.s) * (1 - Math.exp(-dt * 6)); A.a.root.scale.setScalar(Math.max(0.01, A.s));
       A.a.update(t, dt, !!(st && st.ph === 'play' && st.turn === i));
     });
-    labels.forEach((l, i) => { const A = avs[i]; l.visible = !A || A.s > 0.6; });
+    // name badges always show; the one whose turn it is breathes a little
+    labels.forEach((l, i) => { l.visible = true; const k = l.userData.active ? 1 + Math.sin(t * 4) * 0.04 : 1; l.scale.set(2.6 * k, 0.65 * k, 1); });
     // fx
     for (let i = fx.length - 1; i >= 0; i--) {
       const m = fx[i], u = m.userData;

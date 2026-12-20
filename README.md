@@ -14,6 +14,29 @@ The live game stays in [birch97/deal-estate](https://github.com/birch97/deal-est
 
 The deck is the classic 106 cards plus these 9, for 115. `npm run test:cards` checks the deck, the deal and every test card.
 
+## Profile and stats (lab)
+
+The avatar at the top left of the title screen opens the **Profile**: name and friend code, your headline numbers and
+last 10 games, then Stats, Match history, Records & rivals, Friends, Locker, Settings and Help.
+
+- `stats.js`: one record per game, kept on the device (`de-stats`, pending game in `de-stats-cur`). Modes are fixed when
+  the game starts: **Online** (every seat a person), **Mixed** (you, another person and a bot) and **Bots**. A bot that
+  takes over a seat later never changes the mode.
+- Counting: if someone else leaves, a bot takes the seat and your result counts. If you leave a running game it is
+  **Left**, a loss in Online and Mixed but not in Bots. Leaving before everyone has had 2 turns is **No contest** and is
+  not counted. A game you leave and come back to is never counted twice.
+- **Edge** = wins ÷ fair share (1 ÷ players, added up over your games), so 1.00× is average at any table size. It shows
+  after 10 games in a view.
+- Stats tabs: All (activity only, never a blended win rate), Online, Mixed (by people at the table) and Bots (by
+  difficulty, and difficulty × table size). Filters: last 30 days, this season (quarter), all time, 2P to 5P.
+- Records & rivals: personal bests, and head to head with friends (matched by friend code) with a Nemesis tag.
+- Settings: practice bots and table size, Confirm End turn, sound, chat pop-ups, other players' emotes, game invites,
+  blocked players, reduce motion. Stats & data: what the profile leads with, bot games in history, a fresh start that
+  archives the old record, and CSV / JSON export.
+- `engine.js` keeps per-seat counters in `P.k` (turns, collected, paid, steals, Nopes), a game id `S.gid` and the first
+  player `S.fp`. `npm run test:stats` checks the counting rules and the Edge math.
+- Not yet: backing stats up to an account and showing a friend's own stats need a server update (`server/`).
+
 ---
 
 # Deal Estate

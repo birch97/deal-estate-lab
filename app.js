@@ -264,6 +264,9 @@
   // their age there, or whose parents turned on communication limits, keep bots, rooms and Quick Play, but chat
   // with other players and friends are off. Elsewhere, and on the website, nothing changes (the game is 13+).
   const AGE = { minor: ls.get('de-minor') === '1' };
+  // Settings that live in Profile > Settings (the older ones keep their own keys: de-snd, de-chatpop, de-lv, de-bots)
+  const PREF = { confirmEnd: ls.get('de-confirm-end') === '1', emoOthers: ls.get('de-emo-others') !== '0', invites: ls.get('de-invites') !== '0', rmotion: ls.get('de-rmotion') === '1' };
+  const applyMotion = () => document.body.classList.toggle('rmotion', PREF.rmotion);
   const chatOff = () => AGE.minor && mode !== 'local';
   const MINOR_MSG = 'Chat with other players and friends are off for players under 18.';
   async function ageCheck() {
@@ -371,7 +374,7 @@
     const P = S && S.p[pi], E = EMOTES.byId(id); if (!P || !E) return;
     chatPop({ av: P.av, hue: P.hu, name: mine ? 'You' : P.n, t: E.name, emo2: 1 });
   }
-  function playEmote(pi, id, mine) { if (!S || !EMOTES.byId(id)) return; SCENE.emote && SCENE.emote(pi, id); emoPop(pi, id, mine); SND.play(id === 'nope' ? 'no' : id === 'rain' ? 'bank' : id === 'mic' ? 'brk' : id === 'clap' ? 'tap' : 'cancel'); }
+  function playEmote(pi, id, mine) { if (!S || !EMOTES.byId(id)) return; if (!mine && !PREF.emoOthers) return; SCENE.emote && SCENE.emote(pi, id); emoPop(pi, id, mine); SND.play(id === 'nope' ? 'no' : id === 'rain' ? 'bank' : id === 'mic' ? 'brk' : id === 'clap' ? 'tap' : 'cancel'); }
   function sendEmote(id) {
     if (!S || seat() < 0 || !EMOTES.byId(id)) return;
     const now = Date.now(); if (now - EM.last < 3000) { toast('One emote every few seconds'); return; }
@@ -651,6 +654,11 @@
   }
   async function endTurn() {
     const P = myP(); if (!P || !freeTurn()) return;
+    if (PREF.confirmEnd && S.plays < 3 && P.h.length) {
+      const left = 3 - S.plays;
+      const v = await pick({ title: 'End your turn?', sub: 'You still have ' + left + ' play' + (left > 1 ? 's' : '') + ' left.', buttons: [{ label: 'End turn', cls: 'pri', value: 1 }] });
+      if (!v || !myP() || !freeTurn()) return;
+    }
     const over = P.h.length - 7;
     if (over > 0) {
       const ids = await pick({ title: 'Discard ' + over + ' card' + (over > 1 ? 's' : ''), sub: 'You can hold 7 cards at the end of your turn.', cards: P.h.map(id => ({ id })), multi: { status: s => ({ text: s.length + ' / ' + over, label: 'Discard', ok: s.length === over }) } });
@@ -735,6 +743,8 @@
     // the host's table for everyone in the room; your own on the title screen
     if (SCENE.setTable) SCENE.setTable(mode === 'menu' || !S ? LOADOUT.get('table') : (S.tb || 'default'));
     // leaving the title screen closes its tabs; coming back shows Play
+    if (window.STATS && S && me >= 0) { try { STATS.track(S, me, { local: mode === 'local', fc: peerFc }); } catch (e) { console.warn('stats', e); } }
+    if (mode !== 'menu' && window.PROFILE && PROFILE.isOpen()) PROFILE.close();
     if ((mode === 'menu') !== (lastMode === 'menu')) { lastMode = mode; if (curTab !== 'play' || mode === 'menu') { LOCKER.close(); $('#friends').hidden = true; curTab = 'play'; } setTab('play'); }
     const qpOn = mode === 'qp' || (!!qp && mode !== 'menu' && (!S || S.ph === 'lobby')) || (S && S.qp && S.ph === 'lobby' && mode !== 'menu');
     $('#qp').style.display = qpOn ? 'grid' : 'none';
@@ -945,6 +955,34 @@
       changed: k => { applyLoadout(); syncMe(); },
       avImg, hsl, HUES, tap: () => SND.play('tap'), sound: k => SND.play(k), toast: m => toast(m),
     });
+    if (window.PROFILE) PROFILE.init({
+      avImg, hsl, tap: () => SND.play('tap'), toast: m => toast(m), pick: o => pick(o),
+      me: () => ({ name: myName, hue: myHue, av: myAv }),
+      fc: () => myFc(), signedIn: () => !!(window.SOCIAL && SOCIAL.signedIn),
+      friends: () => (window.SOCIAL && SOCIAL.state && SOCIAL.state.friends) || [],
+      friendBadge: () => (window.SOCIAL && SOCIAL.state && (SOCIAL.state.inReq || []).length) || 0,
+      openTab: t => { setTab(t); },
+      info: () => showInfo(),
+      version: () => 'Deal Estate' + ((window.DE_CONFIG || {}).lab ? ' Lab' : '') + ' \u00b7 ' + ((document.querySelector('script[src*="app.js"]') || {}).src || '').replace(/.*v=/, ''),
+      settings: () => ({ botLv, botN, snd: SND.on, chatPop: CHAT.pops, blocked: CHAT.blockedNames.size, ...PREF }),
+      setSetting: (k, v) => {
+        if (k === 'botLv') { botLv = v; ls.set('de-lv', v); redrawPractice(); }
+        else if (k === 'botN') { botN = v; ls.set('de-bots', v); redrawPractice(); }
+        else if (k === 'snd') { SND.on = !!v; ls.set('de-snd', v ? '1' : '0'); const b = $('#bSnd'); if (b) b.setAttribute('aria-checked', SND.on); SND.ensure(); }
+        else if (k === 'chatPop') { CHAT.pops = !!v; ls.set('de-chatpop', v ? '1' : '0'); const b = $('#bChatOn'); if (b) b.setAttribute('aria-checked', CHAT.pops); }
+        else if (k in PREF) { PREF[k] = !!v; ls.set({ confirmEnd: 'de-confirm-end', emoOthers: 'de-emo-others', invites: 'de-invites', rmotion: 'de-rmotion' }[k], v ? '1' : '0'); if (k === 'rmotion') applyMotion(); }
+      },
+      blocked: async () => {
+        for (;;) {
+          const names = [...CHAT.blockedNames];
+          if (!names.length) { toast('No blocked players'); return; }
+          const v = await pick({ title: 'Blocked players', sub: 'Their chat and emotes are hidden. Tap a name to unblock.', buttons: names.slice(-30).reverse().map(n => ({ label: n, right: 'Unblock', value: n })) });
+          if (!v) return;
+          CHAT.blockedNames.delete(v); saveBlocks(); toast(v + ' unblocked');
+        }
+      },
+      closed: () => { },
+    });
     setProf = (on, tab) => {
       if (!on) { if (!$('#locker').hidden || !$('#friends').hidden) { saveName(); LOCKER.close(); $('#friends').hidden = true; } if (mode === 'menu') setTab('play'); else render(); SCENE.setPaused && SCENE.setPaused(false); return; }
       setTab(tab === 'fr' ? 'friends' : 'locker');
@@ -953,7 +991,7 @@
     $('#paneFr').onclick = onFriendsClick;
     $('#paneFr').onkeydown = e => { if (e.key === 'Enter' && e.target.id === 'frCode') { e.preventDefault(); onFriendsClick({ target: $('[data-fa=add]') }); } };
     $('#friends').addEventListener('click', e => { if (e.target.id === 'frDone') setProf(false); });
-    $('#bUser').onclick = () => { SND.play('tap'); setTab('locker'); };
+    $('#bUser').onclick = () => { SND.play('tap'); if (window.PROFILE) PROFILE.open(); else setTab('locker'); };
     $('#bLobbyLocker').onclick = () => { SND.play('tap'); setTab('locker'); };
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && mode !== 'menu' && (!$('#locker').hidden || !$('#friends').hidden)) setProf(false); });
     $('#iName').value = myName; syncMe(); setTab('play');
@@ -961,6 +999,7 @@
     const bc = $('#botCount'); const drawBc = () => { bc.innerHTML = [2, 3, 4, 5].map(n => `<button type="button" data-n="${n - 1}" aria-pressed="${n - 1 === botN}" aria-label="${n} players">${n}</button>`).join(''); };
     drawBc(); bc.onclick = e => { const b = e.target.closest('button'); if (!b) return; botN = +b.dataset.n; ls.set('de-bots', botN); drawBc(); SND.play('tap'); };
     const bl = $('#botLv'); const drawLv = () => { bl.innerHTML = DE.LV.map((n, i) => `<button type="button" data-lv="${i}" aria-pressed="${i === botLv}" title="${esc(LV_HINT[i])}">${n}</button>`).join(''); };
+    redrawPractice = () => { drawBc(); drawLv(); };
     drawLv(); bl.onclick = e => { const b = e.target.closest('button'); if (!b) return; botLv = +b.dataset.lv; ls.set('de-lv', botLv); drawLv(); SND.play('tap'); };
     if (!myName) setTimeout(() => { if (mode === 'menu' && $('#locker').hidden) { setTab('locker'); $('#iName').focus(); } }, 400);
     $('.mopts').addEventListener('click', e => e.stopPropagation());
@@ -1030,7 +1069,7 @@
   // ---------------- account, friends & invites ----------------
   // Lives in the profile panel (avatar at the top left), Friends tab. Accounts are Sign in with Apple only.
   let setProf = () => { };
-  let curTab = 'play', lastMode = 'menu';
+  let curTab = 'play', lastMode = 'menu', redrawPractice = () => { };
   // which title-screen tab is showing; from a lobby the Locker and Friends open full screen with a Done button
   function setTab(t) {
     curTab = t;
@@ -1229,7 +1268,7 @@
     $('#userBadge').hidden = !n && !nw; $('#userBadge').textContent = n ? t : ''; $('#userBadge').classList.toggle('dot', !n);
     $('#frBadge').hidden = !n; $('#frBadge').textContent = t;
     if ($('#lkDot')) $('#lkDot').hidden = !nw;
-    $('#bUser').setAttribute('aria-label', 'Locker' + (nw ? ', new items' : '') + (n ? ', ' + n + ' friend request' + (n > 1 ? 's' : '') : ''));
+    $('#bUser').setAttribute('aria-label', 'Profile' + (nw ? ', new items' : '') + (n ? ', ' + n + ' friend request' + (n > 1 ? 's' : '') : ''));
   }
   function setupSocial() {
     if (!window.SOCIAL || !SOCIAL.available) return;
@@ -1249,7 +1288,7 @@
       $('#iName').value = myName; syncMe();
     });
     SOCIAL.on('auth', a => { if (a.first) toast('Signed in. Share your friend code to add friends'); });
-    SOCIAL.on('invite', m => { if (!AGE.minor) showInvite(m); });
+    SOCIAL.on('invite', m => { if (!AGE.minor && PREF.invites) showInvite(m); });
     SOCIAL.on('note', m => { toast(m.msg); if (m.kind === 'req') SND.play('chat'); });
     SOCIAL.on('err', msg => toast(msg, 'err'));
     if (!AGE.minor) SOCIAL.start({ name: myName, hue: myHue, av: myAv });
@@ -1351,6 +1390,7 @@
   async function leave() {
     closeSheet(null); setMenu(false); setChat(false); chatReset(); $('#win').classList.remove('on');
     if (qp && qp.h) qp.h.cancel(); qp = null;
+    if (window.STATS && S && (S.ph === 'play' || S.ph === 'roll') && seat() >= 0) STATS.quit(S);
     // Leaving a running Quick Play game: a bot takes the seat. Tell the room first, then go.
     if (S && S.qp && (S.ph === 'play' || S.ph === 'roll') && (mode === 'host' || mode === 'client') && seat() >= 0) {
       if (mode === 'host') { if (botTakeover(myPid)) commit(); } else setPres({ quit: code });
@@ -1390,6 +1430,7 @@
       document.body.style.background = 'radial-gradient(circle at 50% 40%,#1f7a52,#0b2230)';
     }
     $('#loading').remove();
+    applyMotion(); if (window.STATS) STATS.boot(id => !!(S && S.gid === id));
     setupMenu(); render(); updateNetNote(); initRoom(); setupSocial(); ageApply(false); ageCheck();
   })();
 })();

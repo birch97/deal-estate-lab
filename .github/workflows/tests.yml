@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - name: Rules, cards, stats and brand check
+      - name: Rules, cards, stats, promo codes and brand check
         run: npm test
       - name: Server check on a local copy
         working-directory: server

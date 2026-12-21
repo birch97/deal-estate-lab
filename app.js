@@ -958,6 +958,7 @@
     // leaving the title screen closes its tabs; coming back shows Play
     if (window.STATS && S && me >= 0) { try { STATS.track(S, me, { local: mode === 'local', fc: peerFc }); } catch (e) { console.warn('stats', e); } }
     if (mode !== 'menu' && window.PROFILE && PROFILE.isOpen()) PROFILE.close();
+    if (mode !== 'menu') setPrac(false);
     if ((mode === 'menu') !== (lastMode === 'menu')) { lastMode = mode; if (curTab !== 'play' || mode === 'menu') { LOCKER.close(); $('#friends').hidden = true; curTab = 'play'; } setTab('play'); }
     const qpOn = mode === 'qp' || (!!qp && mode !== 'menu' && (!S || S.ph === 'lobby')) || (S && S.qp && S.ph === 'lobby' && mode !== 'menu');
     $('#qp').style.display = qpOn ? 'grid' : 'none';
@@ -1187,6 +1188,7 @@
       friendBadge: () => (window.SOCIAL && SOCIAL.state && (SOCIAL.state.inReq || []).length) || 0,
       openTab: t => { setTab(t); },
       info: () => showInfo(),
+      rules: () => showRules(),
       version: () => 'Deal Estate' + ((window.DE_CONFIG || {}).lab ? ' Lab' : '') + ' \u00b7 ' + ((document.querySelector('script[src*="app.js"]') || {}).src || '').replace(/.*v=/, ''),
       settings: () => ({ botLv, botN, snd: SND.on, chatPop: CHAT.pops, blocked: CHAT.blockedNames.size, ...PREF }),
       setSetting: (k, v) => {
@@ -1219,15 +1221,23 @@
     $('#bLobbyLocker').onclick = () => { SND.play('tap'); setTab('locker'); };
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && mode !== 'menu' && (!$('#locker').hidden || !$('#friends').hidden)) setProf(false); });
     $('#iName').value = myName; syncMe(); setTab('play');
-    // Practice card: the whole card starts a game, except taps on its player count and difficulty pickers.
-    const bc = $('#botCount'); const drawBc = () => { bc.innerHTML = [2, 3, 4, 5].map(n => `<button type="button" data-n="${n - 1}" aria-pressed="${n - 1 === botN}" aria-label="${n} players">${n}</button>`).join(''); };
-    drawBc(); bc.onclick = e => { const b = e.target.closest('button'); if (!b) return; botN = +b.dataset.n; ls.set('de-bots', botN); drawBc(); SND.play('tap'); };
-    const bl = $('#botLv'); const drawLv = () => { bl.innerHTML = DE.LV.map((n, i) => `<button type="button" data-lv="${i}" aria-pressed="${i === botLv}" title="${esc(LV_HINT[i])}">${n}</button>`).join(''); };
-    redrawPractice = () => { drawBc(); drawLv(); };
-    drawLv(); bl.onclick = e => { const b = e.target.closest('button'); if (!b) return; botLv = +b.dataset.lv; ls.set('de-lv', botLv); drawLv(); SND.play('tap'); };
+    // Practice card: opens the selector; its Play button starts right away with the last choices.
+    redrawPractice = () => { $('#botSum').innerHTML = (botN + 1) + ' players \u00b7 ' + DE.LV[botLv] + ' <u>Change</u>'; if (!$('#prac').hidden) drawPrac(); };
+    redrawPractice();
+    $('#bBots').onclick = () => { SND.play('tap'); setPrac(true); };
+    $('#pracX').onclick = () => { SND.play('tap'); setPrac(false); };
+    const setBots = n => { botN = n; ls.set('de-bots', botN); redrawPractice(); SND.play('tap'); };
+    $('#botCount').onclick = e => { const b = e.target.closest('button'); if (b) setBots(+b.dataset.n); };
+    $('#botLv').onclick = e => { const b = e.target.closest('button'); if (!b) return; botLv = +b.dataset.lv; ls.set('de-lv', botLv); redrawPractice(); SND.play('tap'); };
+    // an empty seat adds a bot; a seated bot leaves, unless it is the only one
+    $('#pracSeats').onclick = e => {
+      const b = e.target.closest('button'); if (!b) return; const i = +b.dataset.seat;
+      if (i >= botN) { crew.splice(botN, 0, crew.splice(i, 1)[0]); setBots(botN + 1); }
+      else if (botN > 1) { crew.push(crew.splice(i, 1)[0]); setBots(botN - 1); }
+      else toast('You need at least one bot to play');
+    };
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sheetRes && !$('#prac').hidden) setPrac(false); });
     if (!myName) setTimeout(() => { if (mode === 'menu' && $('#locker').hidden) { setTab('locker'); $('#iName').focus(); } }, 400);
-    $('.mopts').addEventListener('click', e => e.stopPropagation());
-    $('#bBots').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); e.currentTarget.click(); } };
     const m = /^#r-([a-z0-9]{4,6})$/i.exec(location.hash || '');
     if (m) { $('#iCode').value = m[1].toUpperCase(); const j = $('#joinHint'); j.style.display = ''; j.textContent = 'You’re invited to room ' + m[1].toUpperCase() + '. Press Join to hop in.'; }
     // The app was closed in the middle of a game: offer to go back to it (the seat is kept for this player id).
@@ -1258,15 +1268,17 @@
       joinRoom(c);
     };
     $('#iCode').onkeydown = e => { if (e.key === 'Enter') $('#bJoin').click(); };
-    $('#bBots').onclick = async () => {
+    const playPractice = async bots => {
       if (!ls.get('de-coached') && !STATS.all().length) {
         ls.set('de-coached', '1');
         const v = await pick({ title: 'First game?', sub: 'Play a guided game against two Easy bots, with tips as you go.', buttons: [{ label: 'Play with tips', cls: 'pri', value: 'tips' }, { label: 'No thanks, just play', value: 'plain' }] });
         if (v === 'tips') { startPractice(2, 0); COACH.start(); COACH.check(); return; }
         if (!v) return;
       }
-      startPractice(botN, botLv);
+      startPractice(botN, botLv, bots);
     };
+    $('#bBotsGo').onclick = () => playPractice();
+    $('#pracGo').onclick = () => { const bots = crew.slice(0, botN); setPrac(false); playPractice(bots); };
     $('#coach').onclick = e => { const b = e.target.closest('[data-co]'); if (!b) return; $('#coach').hidden = true; if (b.dataset.co === 'off') COACH.stop(); else setTimeout(() => COACH.check(), 400); };
     $('#bAddBot').onclick = () => { if (mode !== 'host' || !S) return; const used = S.p.map(p => p.n); const nm = BOTS.find(n => !used.includes(n)) || 'Bot'; const hu = HUES.find(h => !S.p.some(p => p.hu === h)) || 0; if (DE.addPlayer(S, 'bot' + rid(5), nm, hu, 1, null, botLv)) dressBot(S.p[S.p.length - 1]); commit(); };
     $('#bInvFr').onclick = () => { SND.play('tap'); inviteSheet(); };
@@ -1290,7 +1302,7 @@
     $('#chips').onclick = e => { const b = e.target.closest('.chip'); if (b) viewPlayer(+b.dataset.p); };
     $('#hand').onclick = e => { const b = e.target.closest('.hc'); if (b) onHandCard(+b.dataset.id); };
     $('#status').onclick = e => { const b = e.target.closest('[data-afk]'); if (b) { b.disabled = true; askAfk(b.dataset.afk); } };
-    $('#bRules').onclick = $('#bRules2').onclick = showRules; $('#bLog').onclick = showHistory;
+    $('#bRules').onclick = showRules; $('#bLog').onclick = showHistory;
     const cam = $('#bCam'); cam.setAttribute('aria-checked', SCENE.auto !== false); cam.onclick = () => { const v = !SCENE.auto; SCENE.setAuto(v); cam.setAttribute('aria-checked', v); toast(v ? 'Camera follows the action' : 'Camera is yours: drag to orbit, scroll to zoom'); };
     const snd = $('#bSnd'); snd.setAttribute('aria-checked', SND.on); snd.onclick = () => { SND.on = !SND.on; ls.set('de-snd', SND.on ? '1' : '0'); snd.setAttribute('aria-checked', SND.on); SND.ensure(); SND.play('tap'); };
     $('#win').onclick = async e => {
@@ -1567,12 +1579,38 @@
     socialBadge();
   }
 
-  // Offline game against bots (the Practice card, or "Play with bots now" from a Quick Play search).
-  function startPractice(n, lv) {
+  // ---------------- practice selector ----------------
+  // Four bots wait in `crew`; the first botN are seated, and those are the ones you play against.
+  const PRAC_SEATS = [[29, 15], [71, 15], [11, 56], [89, 56]];
+  let crew = [], seated = new Set();
+  function newCrew() {
+    const names = DE.shuffle(BOTS.slice()), hues = DE.shuffle(HUES.filter(h => h !== myHue));
+    return DE.shuffle(AV.LIST.map((_, i) => i).filter(i => i !== myAv)).slice(0, 4).map((av, i) => ({ n: names[i], hu: hues[i], av }));
+  }
+  function setPrac(on) {
+    const el = $('#prac'); if (el.hidden === !on) return;
+    if (on) { crew = newCrew(); seated = new Set(); }
+    el.hidden = !on; document.body.classList.toggle('prac-on', on);
+    if (on) { drawPrac(); el.scrollTop = 0; $('#pracGo').focus({ preventScroll: true }); } else if (mode === 'menu') $('#bBots').focus({ preventScroll: true });
+  }
+  function drawPrac() {
+    $('#prac').dataset.lv = botLv;
+    $('#pracN').textContent = botN + 1;
+    $('#pracHint').textContent = LV_HINT[botLv];
+    const at = ([x, y]) => `style="left:${x}%;top:${y}%"`;
+    $('#pracSeats').innerHTML = crew.map((b, i) => i < botN
+      ? `<button type="button" class="pr-seat${seated.has(b.av) ? '' : ' in'}" data-seat="${i}" ${at(PRAC_SEATS[i])} aria-label="${esc(b.n)}, tap to remove"><i><img alt="" src="${avImg(b.av)}"></i><span>${esc(b.n)}</span></button>`
+      : `<button type="button" class="pr-seat open" data-seat="${i}" ${at(PRAC_SEATS[i])} aria-label="Add a bot"><i>+</i></button>`).join('')
+      + `<div class="pr-seat me" ${at([50, 86])}><i><img alt="" src="${avImg(myAv)}"></i><span>You</span></div>`;
+    seated = new Set(crew.slice(0, botN).map(b => b.av));
+    $('#botCount').innerHTML = [2, 3, 4, 5].map(n => `<button type="button" data-n="${n - 1}" aria-pressed="${n - 1 === botN}" aria-label="${n} players">${n}</button>`).join('');
+    $('#botLv').innerHTML = DE.LV.map((n, i) => `<button type="button" data-lv="${i}" aria-pressed="${i === botLv}"><em aria-hidden="true">${[0, 1, 2].map(k => `<i${k <= i ? ' class="on"' : ''}></i>`).join('')}</em>${n}</button>`).join('');
+  }
+  // Offline game against bots (the practice selector, or "Play with bots now" from a Quick Play search).
+  function startPractice(n, lv, bots) {
     saveName(); mode = 'local'; code = 'PRACTICE';
     S = DE.newGame(code, myPid); DE.addPlayer(S, myPid, myName, myHue, 0, myAv); dressMe(S.p[0]);
-    const names = DE.shuffle(BOTS.slice()); const hues = DE.shuffle(HUES.filter(h => h !== myHue));
-    for (let i = 0; i < n; i++) if (DE.addPlayer(S, 'bot' + i, names[i], hues[i], 1, null, lv)) dressBot(S.p[S.p.length - 1]);
+    (bots || newCrew()).slice(0, n).forEach((b, i) => { if (DE.addPlayer(S, 'bot' + i, b.n, b.hu, 1, b.av, lv)) dressBot(S.p[S.p.length - 1]); });
     lastLogN = 0; prevHand = new Set(); DE.start(S); commit();
   }
 

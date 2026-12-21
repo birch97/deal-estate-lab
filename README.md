@@ -50,7 +50,9 @@ player-hosted (P2P), now with checks that refuse a broken or forged game state.
 
 ## New in this round (lab)
 
-- **Guided first game:** the first practice game offers "Play with tips"; How to play has a button for it too.
+- **Guided first game:** the first practice game offers "Play with tips"; How to play (Profile, or the in-game menu) has a button for it too.
+- **Practice selector:** Practice vs bots on the title screen opens a table where you seat 1 to 4 bots and pick the
+  difficulty; the bots shown are the ones you play. **Play** on the title card starts at once with your last choices.
 - **While you were away:** after 20 s or more in the background, a short summary of what changed.
 - **Pile counts** in the status bar and in the history sheet.
 - **Away from keyboard:** after 60 s without a move on your turn, others can let a bot play for you until you are back.

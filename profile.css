@@ -103,4 +103,12 @@ button.pf-li:active{background:rgba(255,255,255,.05)}
 .pf-bt{font:18px var(--fd)}.pf-p{font:700 13px/1.45 var(--ft);color:#c9d5e0;margin:4px 0 0}
 .pf-btn{display:block;width:100%;margin-top:12px;padding:12px;border-radius:14px;background:var(--gold);color:#111;font:19px var(--fd)!important;border:0;box-shadow:0 4px 0 #b98d2a!important}
 .pf-btn:disabled{background:#2a4458;color:#7f95a8;box-shadow:none!important}
+/* promo codes in Settings */
+.pf-code label{display:block;font:700 13px/1.45 var(--ft);color:#c9d5e0}
+.pf-coderow{display:flex;gap:8px;margin-top:10px}
+.pf-code input{flex:1;min-width:0;min-height:46px;background:#0b2230;border:1px solid var(--pl);color:#fff;font:800 16px var(--ft);padding:0 14px}
+.pf-code input::placeholder{color:var(--pm)}
+.pf-code .pf-btn{width:auto;flex:none;margin:0;padding:0 18px}
+.pf-code p{margin:10px 0 0;font:700 13px/1.4 var(--ft)}.pf-code p:empty{display:none}.pf-code p.ok{color:#5fd99a}.pf-code p.bad{color:#f0a6a9}
+.pf-codegot{margin-top:10px;font:800 14px var(--ft);color:var(--gold)}.pf-codegot small{margin-left:8px;font:700 12px var(--ft);color:var(--pm)}
 body.rmotion *,body.rmotion *::before,body.rmotion *::after{animation-duration:.01s!important;animation-iteration-count:1!important;transition:none!important}

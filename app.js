@@ -1573,6 +1573,7 @@
     });
     SOCIAL.on('auth', a => { if (a.first) toast('Signed in. Share your friend code to add friends'); backupSync(); });
     SOCIAL.on('invite', m => { if (!AGE.minor && PREF.invites) showInvite(m); });
+    SOCIAL.on('items', on => { if (on) toast('Every Locker item is unlocked on your account'); if (window.LOCKER) LOCKER.refresh(); });
     SOCIAL.on('note', m => { toast(m.msg); if (m.kind === 'req') SND.play('chat'); });
     SOCIAL.on('err', msg => toast(msg, 'err'));
     if (!AGE.minor) SOCIAL.start({ name: myName, hue: myHue, av: myAv });

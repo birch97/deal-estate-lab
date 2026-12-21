@@ -1,6 +1,7 @@
 // Smoke test for the online backend: node test/smoke.mjs <base url> [--dev]
 // Checks health, a two-player room relay with reconnect, Quick Play matchmaking, and the social socket.
-// --dev also runs accounts, friends and invites with test sign-ins (needs DEV_AUTH=1, local only).
+// --dev also runs accounts, friends and invites with test sign-ins (needs DEV_AUTH=1, local only), and the owner's
+// all-items switch (needs ADMIN_KEY in both .dev.vars and this process).
 const base = (process.argv[2] || 'http://127.0.0.1:8787').replace(/\/$/, '');
 const dev = process.argv.includes('--dev');
 const wsBase = base.replace(/^http/, 'ws');
@@ -201,9 +202,29 @@ if (dev) {
   A2.send({ t: 'load', k: 'stats' });
   const ld = await A2.wait(m => m.t === 'loaded' && m.k === 'stats');
   ok(ld && ld.v === '{"v":1,"g":[1,2,3]}', 'backup: another device gets them back');
+  // the owner's all-items switch
+  const key = process.env.ADMIN_KEY || '';
+  const items = (k, body) => fetch(base + '/admin/items', { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer ' + k }, body: body && JSON.stringify(body) }).then(async r => ({ s: r.status, j: await r.json() }));
+  ok(key.length >= 24, 'admin: ADMIN_KEY is set for the test');
+  ok(!('all' in aa.me), 'admin: a new account has no flag');
+  ok((await items('wrong', { code: aa.me.code, on: true })).s === 401 && (await items('')).s === 401, 'admin: refused without the right key');
+  ok((await items(key, { code: 'zzzzzz', on: true })).s === 404 && (await items(key, { code: aa.me.code })).s === 400, 'admin: unknown code and bad request refused');
+  A.inbox.length = 0;
+  ok((await items(key, { code: aa.me.code.toLowerCase(), on: true })).j.on === true, 'admin: flag set by friend code');
+  ok(!!(await A.wait(m => m.t === 'state' && m.me.all === 1)), 'admin: the player\'s open app hears at once');
+  ok((await items(key)).j.players.some(p => p.code === aa.me.code), 'admin: listed');
+  A.send({ t: 'prof', name: 'Alice', hue: 11, av: 3, all: 1 }); B2.send({ t: 'prof', name: 'Bobby', hue: 1, av: 1, all: 1 });
+  const bs = await B2.wait(m => m.t === 'state' && m.me.name === 'Bobby');
+  ok(bs && !bs.me.all, 'admin: a player can\'t flag themselves');
+  const A4 = sock('/social'); await A4.open; A4.send({ t: 'auth', tok: aa.tok });
+  ok(!!(await A4.wait(m => m.t === 'authed' && m.me.all === 1)), 'admin: the flag is there on the next sign-in'); A4.close();
+  A.inbox.length = 0; await items(key, { code: aa.me.code, on: false });
+  ok(!!(await A.wait(m => m.t === 'state' && !m.me.all)), 'admin: and can be taken back');
+  await items(key, { code: aa.me.code, on: true });
   A.send({ t: 'delete' });
   ok(!!(await A.wait(m => m.t === 'deleted')), 'acct: deleted');
   ok(!!(await B2.wait(m => m.t === 'state' && m.friends.length === 0)), 'acct: gone from friends list');
+  ok(!(await items(key)).j.players.some(p => p.code === aa.me.code), 'admin: a deleted account leaves the list');
   const A3 = sock('/social'); await A3.open; A3.send({ t: 'auth', tok: aa.tok });
   ok(!!(await A3.wait(m => m.t === 'authfail')), 'acct: old session dead after delete');
   [A, A2, A3, B2].forEach(s => s.close());

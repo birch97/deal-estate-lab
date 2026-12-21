@@ -1,6 +1,8 @@
 /* Profile: home, stats, match history, records & rivals, settings. Opened from the avatar on the title screen. */
 #profile{--pc:#14324a;--pl:#24506a;--pm:#8ea3b5;--on:#3d8fe8;--mx:#c4962c;--bt:#a877ee;--win:#2fbf71;position:fixed;inset:0;z-index:34;background:radial-gradient(120% 70% at 50% 0%,#12354a,#081a24 70%);overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;color:#fff}
 #profile[hidden]{display:none}
+/* pop-ups opened from the Profile (How to play, Help, Blocked players) sit above it */
+body.pf-on #sheet{z-index:35}
 body.pf-on #mtabs,body.pf-on #labTag{display:none!important}
 .pf-page{max-width:560px;margin:0 auto;padding:calc(var(--sat,0px) + 10px) calc(var(--sar,0px)) calc(var(--sab,0px) + 28px) calc(var(--sal,0px))}
 #profile button{font-family:var(--ft);box-shadow:none;min-height:0}

@@ -24,6 +24,7 @@
     fr: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.8a3.3 3.3 0 0 1 0 6.4M18.5 14.8c1.6.8 2.7 2.5 3 5.2"/></svg>',
     lk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M12 3v18"/></svg>',
     set: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+    rules: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 6.5C10 5 7 4.5 3.5 4.5v13c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2v-13C17 4.5 14 5 12 6.5zM12 6.5v13"/></svg>',
     info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".7" fill="currentColor"/></svg>',
   };
 
@@ -94,6 +95,7 @@
       ${row({ act: 'friends', icon: ic.fr, t: 'Friends', v: fb ? `<span class="pf-badge">${fb}</span>` : '' })}
       ${row({ act: 'locker', icon: ic.lk, t: 'Locker', v: 'look, emotes, table' })}
       ${row({ go: 'settings', icon: ic.set, t: 'Settings' })}
+      ${row({ act: 'rules', icon: ic.rules, t: 'How to play' })}
       ${row({ act: 'info', icon: ic.info, t: 'Help &amp; privacy' })}</div>`;
   }
 
@@ -222,6 +224,7 @@
       <div class="pf-sec">Profile</div><div class="pf-list">
         ${row({ go: 'data', t: 'Stats &amp; data' })}
         ${row({ act: 'friends', t: 'Friends &amp; account', v: H.signedIn() ? 'Apple' : 'Sign in' })}
+        ${row({ act: 'rules', t: 'How to play' })}
         ${row({ act: 'info', t: 'Help, terms &amp; privacy' })}</div>
       <p class="pf-note c">${esc(H.version())}</p>`;
   }
@@ -284,6 +287,7 @@
       case 'locker': close(); return H.openTab('locker');
       case 'friends': close(); return H.openTab('friends');
       case 'info': return H.info();
+      case 'rules': return H.rules();
       case 'more': ST.hist.more++; return draw(true);
       case 'homemode': { const order = ['online', 'mixed', 'bots'], m = ST.homeMode || leadMode(); ST.homeMode = order[(order.indexOf(m) + 1) % 3]; return draw(true); }
       case 'blocked': await H.blocked(); return draw(true);

@@ -5,9 +5,11 @@
                 with a key made from the code, so the server never sees room codes, names or moves.
    /match       WebSocket. One Matchmaker object holds the Quick Play queue and runs the countdowns.
    /social      WebSocket. One Social object holds accounts (Sign in with Apple), friends and invites.
+   /admin       The owner's page for unlocking every item on chosen accounts (admin.js). Off without ADMIN_KEY.
    /health      JSON status, used by the deploy smoke test. */
 import { DurableObject } from 'cloudflare:workers';
 import DEmod from '../../engine.js';
+import { admin } from './admin.js';
 // The rules engine is the same file the app runs. It sets module.exports when bundled, or globalThis.DE.
 const DE = DEmod && DEmod.apply ? DEmod : globalThis.DE;
 
@@ -62,6 +64,7 @@ export default {
     }
     if (p === '/match') { if (!ws) return json({ error: 'websocket only' }, 426); return env.MATCH.get(env.MATCH.idFromName('global')).fetch(req); }
     if (p === '/social') { if (!ws) return json({ error: 'websocket only' }, 426); return env.SOCIAL.get(env.SOCIAL.idFromName('global')).fetch(req); }
+    if (p === '/admin' || p === '/admin/items') { const r = await admin(req, env, p, env.SOCIAL.get(env.SOCIAL.idFromName('global'))); if (r) return r; }
     return json({ error: 'not found' }, 404);
   },
 };
@@ -508,7 +511,8 @@ export class Social extends DurableObject {
         CREATE TABLE IF NOT EXISTS invites (ta TEXT NOT NULL, fa TEXT NOT NULL, room TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (ta, fa));
         CREATE TABLE IF NOT EXISTS blocks (a TEXT NOT NULL, b TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (a, b));
         CREATE INDEX IF NOT EXISTS blocks_b ON blocks(b);
-        CREATE TABLE IF NOT EXISTS saves (aid TEXT NOT NULL, k TEXT NOT NULL, v TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (aid, k));`);
+        CREATE TABLE IF NOT EXISTS saves (aid TEXT NOT NULL, k TEXT NOT NULL, v TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (aid, k));
+        CREATE TABLE IF NOT EXISTS allitems (aid TEXT PRIMARY KEY, at INTEGER NOT NULL);`);
       let pep = this.sql.exec('SELECT v FROM meta WHERE k = ?', 'pepper').toArray()[0];
       if (!pep) { pep = { v: b64url(crypto.getRandomValues(new Uint8Array(32))) }; this.sql.exec('INSERT INTO meta (k, v) VALUES (?, ?)', 'pepper', pep.v); }
       this.pepper = pep.v;
@@ -536,7 +540,16 @@ export class Social extends DurableObject {
     return new Response(null, { status: 101, webSocket: client });
   }
   pub(a) { return { aid: a.aid, name: a.name, hue: a.hue, av: a.av }; }
-  me(a) { return { aid: a.aid, code: a.code, name: a.name, hue: a.hue, av: a.av }; }
+  // all: 1 when the owner gave this account every item. Only the player's own app is told, never their friends.
+  me(a) { return Object.assign({ aid: a.aid, code: a.code, name: a.name, hue: a.hue, av: a.av }, this.one('SELECT 1 AS x FROM allitems WHERE aid = ?', a.aid) ? { all: 1 } : {}); }
+  // called by admin.js, after it has checked the key
+  allItemsList() { return this.all('SELECT x.name, x.code FROM allitems g JOIN accounts x ON x.aid = g.aid ORDER BY g.at DESC'); }
+  setAllItems(code, on) {
+    const a = this.one('SELECT aid, name, code FROM accounts WHERE code = ?', String(code).toUpperCase().replace(/[^A-Z0-9]/g, '')); if (!a) return null;
+    if (on) this.sql.exec('INSERT OR IGNORE INTO allitems (aid, at) VALUES (?, ?)', a.aid, Date.now()); else this.sql.exec('DELETE FROM allitems WHERE aid = ?', a.aid);
+    this._on = null; this.push(a.aid);
+    return { name: a.name, code: a.code };
+  }
   stateFor(aid) {
     const a = this.one('SELECT * FROM accounts WHERE aid = ?', aid); if (!a) return null;
     const on = this.onlineMap();
@@ -733,6 +746,7 @@ export class Social extends DurableObject {
     this.sql.exec('DELETE FROM blocks WHERE a = ? OR b = ?', a.aid, a.aid);
     this.sql.exec('DELETE FROM sessions WHERE aid = ?', a.aid);
     this.sql.exec('DELETE FROM saves WHERE aid = ?', a.aid);
+    this.sql.exec('DELETE FROM allitems WHERE aid = ?', a.aid);
     this.sql.exec('DELETE FROM accounts WHERE aid = ?', a.aid);
     for (const w of this.socketsOf(a.aid)) { w.serializeAttachment({}); send(w, { t: 'deleted' }); }
     [...new Set(friends.concat(asked))].forEach(b => this.push(b));

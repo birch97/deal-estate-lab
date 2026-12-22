@@ -1,5 +1,5 @@
 /* Deal Estate — ten eccentric 3D characters, modelled in code with the art kit (kit.js).
-   LIST order is what players' saved choice points at, so new characters are only ever added at the end. */
+   LIST order is what players' saved choice points at, so add new ones at the end; one that is swapped out hands its place to the new one. */
 (function () {
   'use strict';
   const K = window.KIT, T = window.THREE, { add, dyn, mat, flat, tube, TAU, ease } = K;
@@ -59,7 +59,7 @@
     {
       name: 'Zorp', blurb: 'Three-eyed alien landlord', color: '#7cf06a',
       // accessory anchors, in the avatar's own space: hat on the crown, glasses on the eye line, neckwear as a ring, back at the shoulder blades
-      acc: { hat: { y: 3.42, z: .1, w: .74, tilt: -.05 }, face: { y: 2.32, z: .82, s: .6 }, neck: { y: 1.42, z: .02, r: .56, dip: .2 }, back: { y: 1.15, z: -.55, s: 1 }, bust: [2.6, 2.4] },
+      acc: { hat: { y: 3.42, z: .1, w: .74, tilt: -.05 }, face: { y: 2.32, z: .82, s: .6 }, neck: { y: 1.42, z: .02, r: .56, dip: .2, lean: 0.42 }, back: { y: 1.15, z: -.55, s: 1 }, bust: [2.6, 2.4] },
       build() {
         const g = new T.Group(), skin = mat('#7cf06a', { roughness: .28, gloss: 1, emissive: '#1d6a12', emissiveIntensity: .4 }), navy = mat('#2f3474', { map: pin('#ffffff', '#9fb0ff', 40), roughness: .7 });
         painted(g, [[.5, 0], [.72, .05], [.8, .45], [.72, .95], [.46, 1.38], [.3, 1.5]], 'suitz', 1024, 256, suit({ base: '#2f3474', line: '#5b66c4', n: 46, shirt: '#f4f7ff', lapel: '#1b1f4d', tie: '#ff4fd0', hanky: '#ff4fd0' }), { roughness: .7 });
@@ -76,7 +76,7 @@
     },
     {
       name: 'Duchess Plume', blurb: 'Flamingo with a monocle and pearls', color: '#ff6fb1',
-      acc: { hat: { y: 3.17, z: .27, w: .78, tilt: -.15 }, face: { y: 2.95, z: .63, s: .42 }, neck: { y: 1.72, z: .24, r: .28, dip: .35, pend: 1.7 }, back: { y: 1.1, z: -.62, s: .95 }, bust: [2.8, 1.5] },
+      acc: { hat: { y: 3.17, z: .27, w: .78, tilt: -.15 }, face: { y: 2.95, z: .63, s: .42 }, neck: { y: 1.72, z: .24, r: .28, dip: .35, pend: 1.7, lean: 0.95 }, back: { y: 1.1, z: -.62, s: .95 }, bust: [2.8, 1.5] },
       build() {
         const g = new T.Group(), pink = mat('#ff6fb1', { roughness: .6 }), hot = mat('#ff3f94', { roughness: .6 }), pale = mat('#ffb0d5', { roughness: .65 });
         [-1, 1].forEach(s => { add(g, ['cyl', .045, .045, .5, 10], '#ff9a6a', [s * .22, .1, .05]); [-.35, 0, .35].forEach(a => add(g, ['cap', .035, .2], '#ff9a6a', [s * .22 + sin(a) * .13, -.13, .16 * cos(a) + .06], { r: [PI / 2, 0, -a] })); });
@@ -162,7 +162,7 @@
     },
     {
       name: 'Captain Whiskers', blurb: 'Space cat in a fishbowl helmet', color: '#ff9a3c',
-      acc: { hat: { y: 3.17, z: 0, w: 1.15, tilt: -.1 }, face: { y: 2.4, z: .55, s: .4 }, neck: { y: 1.64, z: 0, r: .66, dip: .15 }, back: { y: 1.15, z: -.72, s: 1 }, bust: [2.4, 2.1] },
+      acc: { hat: { y: 3.17, z: 0, w: 1.15, tilt: -.1 }, face: { y: 2.4, z: .55, s: .4 }, neck: { y: 1.64, z: 0, r: .66, dip: .15, lean: 0.2 }, back: { y: 1.15, z: -.72, s: 1 }, bust: [2.4, 2.1] },
       build() {
         const g = new T.Group(), suit = mat('#f7f4ee', { roughness: .55 }), fur = mat('#ff9a3c', { roughness: .8, envMapIntensity: .35 }), cream = mat('#fff0dc', { roughness: .8, envMapIntensity: .35 }), org = mat('#ff6a2b', { roughness: .4, gloss: 1 }), grey = mat('#9aa6b8', { metalness: .4, roughness: .4 });
         add(g, ['lathe', [[.5, 0], [.68, .08], [.72, .5], [.68, 1.0], [.54, 1.4], [.44, 1.6]], 40], suit); [.3, .52].forEach(y => add(g, ['ring', .715, .03, 40], '#d8d3c8', [0, y, 0], { r: [PI / 2, 0, 0] })); add(g, ['ring', .7, .06, 40], org, [0, .72, 0], { r: [PI / 2, 0, 0] });
@@ -187,7 +187,7 @@
     },
     {
       name: 'Rex Rentasaurus', blurb: 'Tiny arms, enormous rent', color: '#1fc7a4',
-      acc: { hat: { y: 3.22, z: .1, w: 1.0, tilt: -.12 }, face: { y: 2.86, z: .62, s: .56 }, neck: { y: 1.72, z: .04, r: .52, dip: .3 }, back: { y: 1.2, z: -.72, s: 1 }, bust: [2.6, 2.3] },
+      acc: { hat: { y: 3.22, z: .1, w: 1.0, tilt: -.12 }, face: { y: 2.86, z: .62, s: .56 }, neck: { y: 1.72, z: .04, r: .52, dip: .3, lean: 0.62 }, back: { y: 1.2, z: -.72, s: 1 }, bust: [2.6, 2.3] },
       build() {
         const g = new T.Group(), skin = mat('#1fc7a4', { roughness: .5 }), dk = mat('#12957a', { roughness: .5 }), belly = mat('#ffe9b0', { roughness: .55 }), claw = mat('#fff6e0', { roughness: .3 });
         add(g, ['lathe', [[.3, 0], [.72, .12], [.82, .55], [.7, 1.05], [.5, 1.5], [.42, 1.9]], 40], skin); K.decal(g, 'rexbelly', .8, 1.5, 1.9, 0, 0, (c, w, h) => { c.fillStyle = '#ffe9b0'; c.beginPath(); c.ellipse(w / 2, h / 2, w * .42, h * .49, 0, 0, 7); c.fill(); c.strokeStyle = 'rgba(190,140,60,.45)'; c.lineWidth = 5; for (let i = 1; i < 9; i++) { c.beginPath(); c.moveTo(w * .14, h * i / 9); c.quadraticCurveTo(w / 2, h * (i / 9 + .04), w * .86, h * i / 9); c.stroke(); } }, { pos: [0, .78, 0], s: [1.03, 1, 1.05] });
@@ -210,7 +210,7 @@
     },
     {
       name: 'Larry Loanshark', blurb: 'Great rates. Read the teeth', color: '#6f8fb5',
-      acc: { hat: { y: 3.36, z: .06, w: 1.0, tilt: -.06 }, face: { y: 2.58, z: .7, s: .66 }, neck: { y: 1.5, z: .02, r: .66, dip: .2 }, back: { y: 1.1, z: -.6, s: 1 }, bust: [2.55, 2.3] },
+      acc: { hat: { y: 3.36, z: .06, w: 1.0, tilt: -.06 }, face: { y: 2.58, z: .7, s: .66 }, neck: { y: 1.5, z: .02, r: 0.76, dip: .2, lean: 0.4 }, back: { y: 1.1, z: -.6, s: 1 }, bust: [2.55, 2.3] },
       build() {
         const g = new T.Group(), skin = mat('#6f8fb5', { roughness: .32, gloss: 1 }), dk = mat('#4d6a90', { roughness: .4 }), cloth = mat('#ffffff', { map: pin('#2b2b38', '#77799a', 46), roughness: .75 });
         painted(g, [[.5, 0], [.74, .06], [.84, .5], [.84, .95], [.74, 1.3], [.5, 1.52]], 'suitl', 1024, 256, suit({ base: '#2b2b38', line: '#77799a', n: 50, shirt: '#ffe9f0', lapel: '#17171f', tie: '#ffb300', hanky: '#ffb300' }), { roughness: .75 });
@@ -228,52 +228,66 @@
       },
     },
     {
-      name: 'Magma Carta', blurb: 'Lava golem. The lease is set in stone', color: '#ff6a1f',
-      acc: { hat: { y: 2.9, z: 0, w: 1.12, tilt: -.05 }, face: { y: 2.5, z: .64, s: .56 }, neck: { y: 1.66, z: .02, r: .66, dip: .18 }, back: { y: 1.2, z: -.72, s: 1.1 }, bust: [2.4, 2.4] },
+      name: 'Panda Monium', blurb: 'Chill until the rent is late', color: '#ff7a2e',
+      acc: { hat: { y: 2.97, z: 0, w: 1.16, tilt: -.06 }, face: { y: 2.4, z: .8, s: .6 }, neck: { y: 1.6, z: .06, r: .8, dip: .16 }, back: { y: 1.1, z: -.74, s: 1 }, bust: [2.45, 2.4] },
       build() {
-        const g = new T.Group();
-        // cracked basalt with lava in the cracks: one texture for the rock, one for the glow
-        const cracks = (c, w, h, glow) => { const r = K.rnd(12), pts = Array.from({ length: 22 }, () => [r() * w, r() * h]); const im = c.createImageData(w, h), d = im.data; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let a = 1e9, b = 1e9, id = 0; for (let i = 0; i < pts.length; i++) { let dx = Math.abs(x - pts[i][0]); dx = Math.min(dx, w - dx); const q = dx * dx + (y - pts[i][1]) * (y - pts[i][1]); if (q < a) { b = a; a = q; id = i; } else if (q < b) b = q; } const e = Math.sqrt(b) - Math.sqrt(a), k = Math.max(0, 1 - e / 3.4), o = (y * w + x) * 4, sh = 46 + (id * 37 % 34) + ((x * 13 + y * 7) % 9); if (glow) { d[o] = 255 * Math.min(1, k * 1.6); d[o + 1] = 190 * k * k; d[o + 2] = 50 * k * k * k; } else { d[o] = sh + 160 * k; d[o + 1] = sh * .86 + 40 * k; d[o + 2] = sh * .92; } d[o + 3] = 255; } c.putImageData(im, 0, 0); };
-        const rm = K.tex('rock', 128, 128, (c, w, h) => cracks(c, w, h, false)), rg = K.tex('rockg', 128, 128, (c, w, h) => cracks(c, w, h, true));
-        const rock = new T.MeshStandardMaterial({ map: rm, emissiveMap: rg, emissive: '#ffffff', emissiveIntensity: 1.3, roughness: .85, flatShading: true }), lava = mat('#ff6a1f', { glow: 1.3, glowColor: '#ff5a10', roughness: .4 });
-        const R = K.rnd(4), stone = (p, r, x, y, z, s, d) => { const geo = new T.IcosahedronGeometry(r, d == null ? 1 : d), P = geo.attributes.position, seen = {}; for (let i = 0; i < P.count; i++) { const k = [P.getX(i), P.getY(i), P.getZ(i)].map(v => v.toFixed(3)).join(); const f = seen[k] || (seen[k] = .86 + R() * .26); P.setXYZ(i, P.getX(i) * f, P.getY(i) * f, P.getZ(i) * f); } geo.computeVertexNormals(); return add(p, geo, rock, [x, y, z], { s: s || 1 }); };
-        stone(g, .85, 0, .72, 0, [1, .95, .85]); stone(g, .62, 0, 1.28, 0, [1.35, .62, .95]); [-1, 1].forEach(s => { stone(g, .36, s * .44, .14, .12, [1, .8, 1.2], 0); stone(g, .4, s * .82, 1.36, -.02, 1, 0); }); add(g, ['cyl', .34, .4, .26, 16], lava, [0, 1.66, 0], { sh: 0 });
-        [-1, 1].forEach(s => { for (let i = 0; i < 3; i++) add(g, ['cone', .1 - i * .015, .34 - i * .05, 5], rock, [s * (.7 + i * .15), 1.68 - i * .1, -.1], { r: [-.2, 0, -s * (.2 + i * .25)] }); });
-        const arms = [-1, 1].map(s => { const a = dyn(g, s * .95, 1.0, .18); stone(a, .22, 0, 0, 0, 1, 0); add(a, ['ball', .12, 12], lava, [s * .02, -.22, .1], { sh: 0 }); stone(a, .32, s * .04, -.46, .2, [1, .95, 1.1]); [-.12, .02, .16].forEach(d => add(a, ['box', .11, .16, .16, .04], rock, [s * .04 + d, -.62, .42])); return a; });
-        const head = dyn(g, 0, 2.36, 0); stone(head, .66, 0, 0, 0, [1.08, .92, .98]); stone(head, .4, 0, -.38, .22, [1.35, .7, .95]); add(head, ['box', .98, .17, .3, .07], rock, [0, .3, .5]);
-        const eyes = [-1, 1].map(s => eye(head, .17, s * .27, .12, .53, { iris: '#ff9d00', white: '#fff2c4', lid: mat('#3a3238', { roughness: .9 }), open: -.2 }));
-        K.decal(head, 'magmouth', .7, 1.0, .42, 0, -.42, (c, w, h) => { const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#ffdf6b'); gr.addColorStop(1, '#ff4a00'); c.fillStyle = gr; c.beginPath(); c.moveTo(w * .06, h * .3); for (let i = 1; i <= 8; i++) c.lineTo(w * (.06 + i * .11), h * (i % 2 ? .55 : .3)); c.lineTo(w * .86, h * .72); for (let i = 7; i >= 1; i--) c.lineTo(w * (.06 + i * .11), h * (i % 2 ? .95 : .66)); c.fill(); }, { s: [1.1, 1, 1.03], mat: { emissive: '#ffffff', emissiveMap: K.tex('dcmagmouth', 1, 1, () => { }), emissiveIntensity: 1.2 } });
-        const fire = dyn(head, 0, .48, -.02); fire.userData.hatHide = 1; const fl = []; [['#ff4a00', .3, .8], ['#ff9a1f', .22, .6], ['#ffe27a', .13, .4]].forEach(([c, r, h], k) => { for (let i = 0; i < (k ? 3 : 5); i++) { const a = i / (k ? 3 : 5) * TAU, f = dyn(fire, cos(a) * (.24 - k * .08), 0, sin(a) * (.24 - k * .08)); add(f, ['lathe', [[0, 0], [r * .6, .02], [r * .62, h * .25], [r * .3, h * .62], [0, h]], 12], flat(c, { opacity: k ? .95 : .85 }), null, { sh: 0 }); f.userData.ph = i * 2.1 + k; fl.push(f); } });
-        const scroll = dyn(g, -.58, .62, .62); add(scroll, ['box', .36, .5, .02, .008], '#f7e6bf', [0, -.1, 0]); add(scroll, ['cyl', .045, .045, .44, 14], '#d8b878', [0, .16, 0], { r: [0, 0, PI / 2] }); add(scroll, ['cyl', .045, .045, .44, 14], '#d8b878', [0, -.36, 0], { r: [0, 0, PI / 2] }); add(scroll, ['disc', .06, 18], '#c4202f', [.09, -.26, .02]); for (let i = 0; i < 5; i++) add(scroll, ['plane', .24 - (i % 3) * .05, .015], '#5a3a18', [-.02, .08 - i * .06, .014], { sh: 0 });
-        const emb = []; for (let i = 0; i < 9; i++) { const e = K.iconSprite('spark', '#ffb13b', null, { blending: T.AdditiveBlending }); e.userData.dyn = 1; g.add(e); emb.push({ e, a: i * 2.4, s: .5 + (i % 3) * .25 }); }
-        return { g, eyes, arms, parts: { hat: head, face: head }, anim(t) {
-          rock.emissiveIntensity = 1.2 + sin(t * 2) * .45; head.position.y = 2.36 + sin(t * 1.7) * .035; head.rotation.y = sin(t * .5) * .24; arms.forEach((a, i) => { a.position.y = 1.0 + sin(t * 1.7 + 1 + i) * .05; }); fl.forEach(f => { const k = f.userData.ph; f.scale.set(1, .85 + sin(t * 9 + k) * .2 + sin(t * 15 + k * 2) * .1, 1); f.rotation.z = sin(t * 6 + k) * .1; }); scroll.rotation.z = sin(t * 1.4) * .06;
-          emb.forEach(({ e, a, s }) => { const u = (t * s * .5 + a) % 1; e.position.set(cos(a * 5 + t * .4) * (.6 + u * .3), .8 + u * 2.6, sin(a * 5 + t * .4) * .6); e.scale.setScalar(.16 * sin(u * PI)); });
-        } };
+        const g = new T.Group(), white = mat('#fbf7ef', { roughness: .82, envMapIntensity: .35 }), ink = mat('#26232c', { roughness: .8, envMapIntensity: .4 }), pad = mat('#ff9fb4', { roughness: .7 }), vest = mat('#ff7a2e', { roughness: .38, envMapIntensity: .9 }), trim = mat('#1f8f86', { roughness: .5 });
+        add(g, ['lathe', [[.4, 0], [.74, .1], [.86, .5], [.8, 1.0], [.62, 1.38], [.4, 1.6]], 44], white);
+        // a puffer vest, open at the front: fat quilted rolls with a zip edge
+        [[.42, .88], [.68, .9], [.94, .85], [1.19, .75], [1.41, .62]].forEach(([y, r]) => { const a = 1.25, roll = new T.TorusGeometry(r - .06, .15, 14, 44, TAU - a); add(g, roll, vest, [0, y, 0], { r: [PI / 2, 0, PI / 2 + a / 2] }); [-1, 1].forEach(s => add(g, ['ball', .15, 16], vest, [s * sin(a / 2) * (r - .06), y, cos(a / 2) * (r - .06)])); });
+        add(g, new T.TorusGeometry(.5, .11, 14, 40, TAU - 1.3), trim, [0, 1.6, 0], { r: [PI / 2, 0, PI / 2 + .65] }); [-1, 1].forEach(s => { add(g, ['ball', .11, 14], trim, [s * sin(.65) * .5, 1.6, cos(.65) * .5]); add(g, ['ball', .25, 20], ink, [s * .72, 1.34, .05]); });
+        // round feet, soles to the front
+        [-1, 1].forEach(s => { add(g, ['ball', .33, 24], ink, [s * .5, .27, .62], { s: [1, 1, .72], r: [-.15, s * .25, 0] }); add(g, ['ball', .15, 18], pad, [s * .55, .22, .84], { s: [1.15, .9, .3], r: [-.15, s * .25, 0] }); [-1, 0, 1].forEach(i => add(g, ['ball', .055, 12], pad, [s * .55 + i * .13, .42 - Math.abs(i) * .035, .81], { s: [1, 1, .4] })); });
+        const chain = dyn(g, 0, 0, 0, { acc: 'neck' }); add(chain, tube([[-.4, 1.56, .3], [-.24, 1.32, .66], [0, 1.18, .78], [.24, 1.32, .66], [.4, 1.56, .3]], .032, 30, 8), 'gold'); add(chain, ['cyl', .17, .17, .06, 32], mat('#ffc94d', { metalness: .45, roughness: .3 }), [0, 1.08, .84], { r: [PI / 2, 0, 0] }); add(chain, ['ex', 'house', .02, .01], ink, [0, 1.08, .88], { s: .17 });
+        const head = dyn(g, 0, 2.3, 0), HS = [1.12, .94, .96];
+        add(head, ['ball', .78, 40], white, null, { s: HS });
+        [-1, 1].forEach(s => { add(head, ['ball', .25, 22], ink, [s * .62, .6, -.05], { s: [1, 1, .62] }); add(head, ['ball', .14, 18], mat('#4a4452', { roughness: .85 }), [s * .62, .6, .07], { s: [1, 1, .4] }); });
+        K.decal(head, 'pandaface', .78, 2.3, 1.5, 0, -.02, (c, w, h) => { c.fillStyle = '#26232c'; [-1, 1].forEach(s => { c.beginPath(); c.ellipse(w * (.5 + s * .185), h * .44, w * .1, h * .185, s * .5, 0, 7); c.fill(); }); [-1, 1].forEach(s => { const b = c.createRadialGradient(w * (.5 + s * .33), h * .72, 2, w * (.5 + s * .33), h * .72, 26); b.addColorStop(0, 'rgba(255,130,150,.6)'); b.addColorStop(1, 'rgba(255,130,150,0)'); c.fillStyle = b; c.fillRect(0, 0, w, h); }); }, { s: HS });
+        add(head, ['ball', .27, 24], white, [0, -.22, .62], { s: [1.2, .8, .7] }); add(head, ['ball', .1, 18], ink, [0, -.1, .82], { s: [1.3, .85, .7] });
+        add(head, tube([[-.2, -.24, .765], [-.15, -.3, .785], [-.08, -.315, .805], [-.02, -.28, .82], [0, -.24, .825], [.02, -.28, .82], [.08, -.315, .805], [.15, -.3, .785], [.2, -.24, .765]], .014, 40, 8), ink, null, { sh: 0 }); add(head, ['ball', .075, 14], '#ff6f86', [0, -.36, .775], { s: [1, .85, .5] });
+        const eyes = [-1, 1].map(s => eye(head, .155, s * .29, .1, .63, { iris: '#8a5a2b', lid: ink, open: -.4, size: 1.3 }));
+        const arms = [-1, 1].map(s => { const a = dyn(g, s * .74, 1.36, .06); add(a, tube([[0, 0, 0], [s * .24, -.24, .16], [s * .1, -.36, .56]], [.23, .19], 16, 16), ink); add(a, ['ball', .22, 20], ink, [s * .08, -.36, .62]); return a; });
+        // a stalk of bamboo, one bite gone
+        const boo = dyn(arms[1], .06, -.26, .72); boo.rotation.set(.25, 0, -.35); const bm = mat('#7cc544', { roughness: .4, gloss: 1 }), bk = mat('#4f9a2c', { roughness: .5 });
+        [-.42, -.06, .3, .62].forEach((y, i) => { add(boo, ['cyl', .062, .066, i === 3 ? .26 : .34, 16], bm, [0, y, 0]); add(boo, ['ring', .064, .016, 18], bk, [0, y - .17, 0], { r: [PI / 2, 0, 0] }); }); add(boo, ['cyl', .04, .04, .02, 14], '#e8f4c0', [0, .755, 0]);
+        [[.3, 1, .5], [.62, -1, .4], [-.06, -1, .32]].forEach(([y, s, k]) => add(boo, ['ex', 'leaf', .015, .008], bk, [s * k * .52, y + k * .3, 0], { r: [0, 0, -s * 1.0], s: [k * .6, k * 1.1, 1] }));
+        return { g, eyes, arms, parts: { hat: head, face: head }, anim(t) { head.rotation.z = sin(t * 1.1) * .07; head.rotation.y = sin(t * .6) * .22; head.position.y = 2.3 + sin(t * 2.2) * .02; boo.rotation.z = -.35 + sin(t * 2.2) * .07; arms[0].rotation.x = sin(t * 1.3) * .07; } };
       },
     },
     {
-      name: 'Madame Mycelia', blurb: 'Mushroom oracle. She sees a deal', color: '#e23b5a',
-      acc: { hat: { y: 3.36, z: 0, w: 1.15, tilt: -.05 }, face: { y: 2.06, z: .56, s: .46 }, neck: { y: 1.5, z: 0, r: .5, dip: .2 }, back: { y: 1.05, z: -.55, s: .95 }, bust: [2.45, 2.7] },
+      name: 'Count Cashula', blurb: 'He vants to collect your rent', color: '#b3122e',
+      acc: { hat: { y: 2.94, z: -.04, w: 1.06, tilt: -.05 }, face: { y: 2.4, z: .6, s: .5 }, neck: { y: 1.5, z: .04, r: .74, dip: .14 }, back: { y: 1.1, z: -.66, s: 1 }, bust: [2.4, 2.4] },
       build() {
-        const g = new T.Group(), stem = mat('#fff0d8', { roughness: .6 }), cap = mat('#e23b5a', { roughness: .22, gloss: 1 }), shawl = mat('#6a35b8', { roughness: .85, side: T.DoubleSide });
-        add(g, ['lathe', [[.45, 0], [.7, .08], [.66, .4], [.5, .95], [.47, 1.5], [.52, 2.0], [.5, 2.4]], 40], stem);
-        add(g, ['lathe', [[.98, .2], [.9, .5], [.72, .95], [.56, 1.35], [.44, 1.52]], 40], shawl); for (let i = 0; i < 26; i++) { const a = i / 26 * TAU; add(g, ['ball', .04, 10], 'gold', [cos(a) * .97, .17, sin(a) * .97]); }
-        K.decal(g, 'shawl', .9, 6.2, .95, 0, 0, (c, w, h) => { for (let i = 0; i < 26; i++) K.icon(c, ['moon', 'star', 'spark'][i % 3], (i + .5) * w / 26, h * (.25 + (i % 3) * .25), 15, '#ffd86a'); }, { pos: [0, .62, 0], s: [.95, .8, .95] });
-        const br = dyn(g, 0, 0, 0, { acc: 'neck' }); add(br, ['ball', .13, 20], mat('#3fe0c8', { gloss: 1, glow: .3 }), [0, 1.34, .52], { s: [1, 1.2, .6] }); add(br, ['ring', .14, .03, 24], 'gold', [0, 1.34, .52], { s: [1, 1.2, 1] });
-        const head = dyn(g, 0, 2.3, 0);
-        add(head, ['lathe', [[.5, .14], [1.0, .02], [1.18, .06], [1.22, .2], [1.08, .55], [.74, .9], [.34, 1.06], [0, 1.09]], 48], cap);
-        add(head, ['lathe', [[.44, .06], [.8, .1], [1.15, .08]], 48], mat('#ffb9a8', { side: T.DoubleSide, glow: .25, map: K.tex('gills', 512, 8, K.stripes(['#ffd9c8', '#f49a88'], 96, 1)) }));
-        const sp = [[0, 1.05, .3], [.55, .78, .6], [-.62, .74, .56], [.98, .42, .4], [-1.0, .36, .3], [.1, .72, .82], [-.3, .4, 1.06], [.46, .32, 1.04], [.6, .8, -.5], [-.5, .86, -.5], [-.98, .4, -.5], [.95, .4, -.55], [0, .5, -1.05]];
-        sp.forEach(([x, y, z], i) => { const n = new T.Vector3(x * .8, (y - .05) * 1.25, z * .8).normalize(), m = add(head, ['ball', .13 + (i % 3) * .05, 18], '#fff6ea', [x, y, z], { s: [1, 1, .3] }); m.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), n); });
-        const eyes = [-1, 1].map(s => eye(g, .135, s * .2, 2.07, .42, { iris: '#9b4dff', lid: mat('#7b4bd0', { roughness: .4 }), open: -.02, lash: 1 }));
-        [-1, 1].forEach(s => add(g, ['ball', .075, 12], '#ff9fae', [s * .34, 1.88, .39], { s: [1, .7, .4] })); add(g, ['ex', K.shape([[-.12, .02], [-.05, .07, 0, .035], [.05, .07, .12, .02], [0, -.09, -.12, .02]]), .02, .012], '#d81b52', [0, 1.8, .5]);
-        [-1, 1].forEach(s => { add(g, ['ring', .07, .014, 18], 'gold', [s * .52, 1.84, .06]); });
-        [[-.62, .1, .5, .7], [.72, .06, .4, .5], [.55, .03, .66, .36]].forEach(([x, y, z, s]) => { const m = new T.Group(); m.position.set(x, y, z); m.scale.setScalar(s); g.add(m); add(m, ['cyl', .08, .11, .3, 14], stem, [0, .15, 0]); add(m, ['lathe', [[.05, .26], [.24, .26], [.2, .42], [0, .5]], 20], '#ffb03b'); });
-        const arms = [-1, 1].map(s => { const a = dyn(g, s * .5, 1.2, .16); add(a, tube([[0, 0, 0], [s * .16, -.14, .26], [s * -.06, -.02, .56]], [.12, .075], 14, 12), shawl); hand(a, s * -.08, .02, .62, .8, stem, [-1.0, 0, s * .5]); return a; });
-        const orb = dyn(g, 0, 1.42, 1.0); add(orb, ['ball', .25, 30], mat('#c8a6ff', { opacity: .55, gloss: 1, roughness: .03, glow: .35, glowColor: '#7b3cff', envMapIntensity: 1.6 }), null, { ord: 2, sh: 0 }); const ic = add(orb, ['ex', 'house', .1, .02], mat('#ffe27a', { glow: 1 }), null, { s: .22, dyn: 1 });
-        const spores = []; for (let i = 0; i < 12; i++) { const e = K.iconSprite('spark', i % 2 ? '#9dffdf' : '#ffd86a', null, { blending: T.AdditiveBlending }); e.userData.dyn = 1; g.add(e); spores.push([e, i * 1.9]); }
-        return { g, eyes, arms, parts: { hat: head }, anim(t) { head.rotation.z = sin(t * .9) * .045; head.rotation.x = cos(t * .7) * .03; const q = 1 + sin(t * 1.4) * .02; head.scale.set(q, 2 - q, q); orb.position.y = 1.42 + sin(t * 1.6) * .06; ic.rotation.y = t * 1.4; arms.forEach((a, i) => { a.rotation.z = sin(t * 1.6 + i * PI) * .07; }); spores.forEach(([e, a]) => { const u = (t * .12 + a) % 1; e.position.set(cos(a * 4 + t * .3) * (1 + u * .3), 2.35 - u * 1.7, sin(a * 4 + t * .3) * (1 + u * .3)); e.scale.setScalar(.13 * sin(u * PI)); }); } };
+        const g = new T.Group(), skin = mat('#cfc4ec', { roughness: .5 }), hair = mat('#17131f', { roughness: .22, gloss: 1 }), cloth = mat('#231d33', { roughness: .7 }), out = mat('#1c1628', { roughness: .55 }), red = mat('#c4142f', { roughness: .4, envMapIntensity: .9, side: T.BackSide });
+        painted(g, [[.52, 0], [.72, .06], [.78, .5], [.76, .95], [.66, 1.3], [.44, 1.56]], 'suitc', 1024, 256, suit({ base: '#231d33', line: '#2f2745', n: 40, shirt: '#ffffff', lapel: '#120e1c', tie: '#c4142f', hanky: '#c4142f' }), { roughness: .7 });
+        // the cape: black outside, red silk inside, open at the front, with a tall collar
+        const cape = dyn(g, 0, 0, 0, { acc: 'back' }), prof = (p, a) => [new T.LatheGeometry(p.map(q => new T.Vector2(q[0], q[1])), 40, a, TAU - a * 2)];
+        const cp = [[1.2, .02], [1.12, .3], [1.02, .65], [.95, 1.0], [.84, 1.3], [.58, 1.56]], co = [[.5, 1.5], [.62, 1.72], [.8, 2.0], [.98, 2.36]];
+        [[cp, .95], [co, 1.15]].forEach(([p, a]) => { add(cape, prof(p, a)[0], out); add(cape, prof(p, a)[0], red, null, { sh: 0 }); });
+        [-1, 1].forEach(s => { add(cape, tube(cp.map(([r, y]) => [s * sin(.95) * r, y, cos(.95) * r]), .028, 24, 8), 'gold'); add(cape, tube(co.map(([r, y]) => [s * sin(1.15) * r, y, cos(1.15) * r]), .024, 16, 8), 'gold'); });
+        const gem = dyn(g, 0, 0, 0, { acc: 'neck' }); add(gem, tube([[-.42, 1.52, .24], [0, 1.4, .6], [.42, 1.52, .24]], .026, 24, 8), 'gold'); add(gem, ['ball', .13, 22], mat('#ff2347', { gloss: 1, roughness: .1, glow: .35 }), [0, 1.36, .64], { s: [1, 1.2, .5] }); add(gem, ['ring', .135, .03, 26], 'gold', [0, 1.36, .64], { s: [1, 1.2, 1] });
+        const head = dyn(g, 0, 2.28, 0);
+        add(g, ['cyl', .24, .28, .3, 20], skin, [0, 1.62, 0]);
+        // slicked-back hair with a widow's peak, painted on the head and built up behind it
+        painted(head, [[0, -.72], [.3, -.66], [.52, -.42], [.63, -.05], [.62, .28], [.48, .56], [.24, .7], [0, .73]], 'cashface', 1024, 512, (c, w, h) => {
+          c.fillStyle = '#cfc4ec'; c.fillRect(0, 0, w, h); [-1, 1].forEach(s => { const X = w * (.5 + s * .13), b = c.createRadialGradient(X, h * .64, 4, X, h * .64, 60); b.addColorStop(0, 'rgba(226,120,170,.5)'); b.addColorStop(1, 'rgba(226,120,170,0)'); c.fillStyle = b; c.fillRect(X - 70, h * .5, 140, 140); });
+          c.fillStyle = '#17131f'; c.beginPath(); c.moveTo(0, 0); c.lineTo(w, 0); c.lineTo(w, h * .85); c.lineTo(w * .76, h * .85); c.quadraticCurveTo(w * .7, h * .5, w * .67, h * .34); c.quadraticCurveTo(w * .59, h * .14, w * .5, h * .4); c.quadraticCurveTo(w * .41, h * .14, w * .33, h * .34); c.quadraticCurveTo(w * .3, h * .5, w * .24, h * .85); c.lineTo(0, h * .85); c.fill();
+        }, { roughness: .45 }, null, [1, 1, .98]);
+        add(head, ['ball', .66, 34], hair, [0, .1, -.1], { s: [1.0, 1.02, .93] });
+        [-1, 1].forEach(s => { add(head, ['cone', .13, .4, 18], skin, [s * .7, .06, .0], { r: [0, 0, -s * .75], s: [1, 1, .45] }); add(head, tube([[s * .1, .29, .6], [s * .25, .33, .57], [s * .4, .43, .46]], [.04, .018], 12, 8), hair, null, { sh: 0 }); add(head, ['cone', .036, .13, 12], '#ffffff', [s * .11, -.4, .53], { r: [PI + .1, 0, 0], sh: 0 }); });
+        add(head, ['ball', .085, 18], mat('#bfb2e2', { roughness: .5 }), [0, -.06, .62], { s: [.85, 1.25, .9] });
+        add(head, tube([[-.22, -.27, .52], [-.1, -.335, .565], [.06, -.335, .57], [.24, -.23, .51]], .02, 24, 8), '#6a1030', null, { sh: 0 });
+        const eyes = [-1, 1].map(s => eye(head, .15, s * .235, .12, .47, { iris: '#ff2f45', lid: mat('#8f7fc0', { roughness: .5 }), open: -.2 }));
+        const arms = [-1, 1].map(s => { const a = dyn(g, s * .64, 1.28, .12); add(a, tube([[0, 0, 0], [s * .24, -.22, .2], [s * .2, -.2, .56]], [.17, .125], 14, 14), cloth); add(a, ['ring', .125, .04, 22], '#ffffff', [s * .2, -.2, .56], { r: [.1, 0, 0] }); hand(a, s * .2, -.18, .66, .95, '#ffffff', [-.9, 0, s * -.15]); return a; });
+        const coin = dyn(arms[0], -.2, .22, .72); add(coin, ['cyl', .17, .17, .045, 32], mat('#ffc94d', { metalness: .45, roughness: .3 }), null, { r: [PI / 2, 0, 0] }); add(coin, ['ring', .165, .022, 32], 'gold'); [-1, 1].forEach(s => add(coin, ['ex', 'house', .01, .006], mat('#a86a10', { roughness: .4 }), [0, 0, s * .03], { s: .17 }));
+        // his accountant, a very small bat
+        const bat = dyn(g, 1.1, 2.6, .2), fur = mat('#4a3a6a', { roughness: .8 }); add(bat, ['ball', .14, 18], fur); [-1, 1].forEach(s => { add(bat, ['cone', .05, .13, 10], fur, [s * .075, .14, 0], { r: [0, 0, -s * .3] }); add(bat, ['ball', .036, 10], '#ffe27a', [s * .05, .03, .12], { sh: 0 }); add(bat, ['cone', .013, .05, 6], '#ffffff', [s * .03, -.07, .125], { r: [PI, 0, 0], sh: 0 }); });
+        const wings = [-1, 1].map(s => { const w = dyn(bat, s * .1, .02, 0); add(w, ['ex', K.shape([[0, .07], [s * .16, .24, s * .4, .16], [s * .34, .02, s * .36, -.1], [s * .28, -.02, s * .22, -.12], [s * .16, -.03, s * .1, -.11], [0, -.05]]), .012, .006], mat('#6a4f9a', { roughness: .7, side: T.DoubleSide })); return w; });
+        return { g, eyes, arms, parts: { hat: head, face: head }, anim(t) {
+          head.rotation.y = sin(t * .6) * .26; head.rotation.z = sin(t * .8) * .05; cape.rotation.y = sin(t * .9) * .03;
+          const u = (t * .45) % 1, k = Math.min(1, u / .45); coin.position.y = .2 + sin(k * PI) * .55; coin.rotation.x = k * TAU * 2;
+          bat.position.set(cos(t * .7) * 1.25, 2.55 + sin(t * 2.1) * .16, sin(t * .7) * .55 - .1); bat.rotation.y = sin(t * .7) * -.5; wings.forEach((w, i) => { w.rotation.y = (i ? -1 : 1) * sin(t * 15) * .75; });
+        } };
       },
     },
     {

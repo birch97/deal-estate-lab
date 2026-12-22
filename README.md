@@ -56,9 +56,7 @@ player-hosted (P2P), now with checks that refuse a broken or forged game state.
 - **Away from keyboard:** after 60 s without a move on your turn, others can let a bot play for you until you are back.
 - **Play again with this table** after a game, and **Back to your game?** on the title screen after a restart.
 - **Watch a friend** from the Friends list when they are in a game.
-- **Earnable looks:** some dice, victory screens, hats and nameplates unlock from your stats (`UNLOCK` in
-  `cosmetics.js`). `?unlockall=1` unlocks everything for testing. The owner can give
-  chosen accounts every item from the lab server's `/admin` page (`docs/BACKEND.md`).
+- **Every look is open:** all Locker items are available to every player from the start.
 - Name and chat filter catches spaced-out and look-alike spellings.
 - A smaller three.js build (`vendor/three.lab.min.js`, about 20% smaller; `npm run build:three`,
   `npm run check:three`).
@@ -101,7 +99,7 @@ The title screen has bottom tabs: **Play** (Quick Play, Host, Join a room, Pract
 The Locker replaces the old profile popup: sixteen kinds of looks with around 20 to 30 to choose from in each (ten
 characters), saved looks and Randomize. `npm run test:catalog` checks the whole catalog.
 
-- `loadout.js`: the catalog. Which kinds exist, their items, what is earned, the saved loadout (`de-loadout`,
+- `loadout.js`: the catalog. Which kinds exist, their items, the saved loadout (`de-loadout`,
   `de-seen`), and `seat()` / `cleanSeat()` / `room()`, which say what travels to other players. Start here to add a look.
 - `kit.js`: the shared art kit (materials, shapes, canvas icons, disposal). `avatars.js`: the characters.
 - What each file holds: `tables.js`, `dice.js`, `plates.js` (nameplates), `moves.js` (emotes, reactions, celebrations),

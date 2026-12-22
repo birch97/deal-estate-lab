@@ -124,9 +124,6 @@ body.mtabs-on #locker,body.mtabs-on #friends{bottom:calc(var(--sab,0px) + 66px)}
 .lk-grid.wide .lk-cell{aspect-ratio:2/1}
 .lk-cell img.lk-plate,.lk-tile img.lk-plate{object-fit:contain;padding:0 6% 22%;box-sizing:border-box;background:radial-gradient(circle at 50% 45%,#1d4a62,#0f2a3a)}
 .lk-tile img.lk-plate{padding:0 4% 26%}
-/* looks still to be earned */
-.lk-cell.locked img,.lk-cell.locked .mini,.lk-cell.locked .lk-plate{filter:grayscale(.85) brightness(.7)}
-.lk-lock{position:absolute;left:5px;top:5px;z-index:2;background:rgba(8,20,30,.85);color:#f4c860;font:800 11px/1 Nunito,system-ui,sans-serif;padding:3px 7px;border-radius:9px;white-space:nowrap;pointer-events:none}
 .lk-eq[disabled]{opacity:1;background:#8d7a4a;color:rgba(20,14,4,.75);box-shadow:none}
 /* long pickers: the preview stays in view while the grid scrolls under it */
 #lkPick .lk-big{position:sticky;top:calc(var(--sat,0px) + 8px);z-index:4}

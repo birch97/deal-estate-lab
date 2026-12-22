@@ -20,7 +20,7 @@ Object.keys(LO.ITEMS).forEach(k => {
   const odd = L.filter(i => !/^[a-z0-9-]{1,20}$/i.test(i.id) || !i.name || !i.blurb); if (odd.length) ok(k + ': every item has a short id, a name and a line of text', false, odd.map(i => i.id).join(', '));
 });
 ok('every kind in the Locker has items', LO.KINDS.every(K => ['avatar', 'color', 'accessory'].includes(K.k) || LO.ITEMS[K.k]));
-ok('every earned look exists', Object.keys(LO.UNLOCK).every(k => Object.keys(LO.UNLOCK[k]).every(id => LO.valid(k, id))));
+ok('any player can equip every look', Object.keys(LO.DEF).every(k => LO.ITEMS[k].every(i => { LO.set(k, i.id); return LO.get(k) === i.id; })));
 ok('quick chat: nine lines a pack, short enough to send', QUICKCHAT.LIST.every(q => q.say.length === 9 && q.say.every(t => t.length <= 40)));
 const long = { ac: LO.ACC.map(k => LO.ITEMS[k].reduce((a, b) => b.id.length > a.length ? b.id : a, '')) }; LO.KINDS.filter(K => K.wire).forEach(K => { long[K.wire] = LO.ITEMS[K.k].reduce((a, b) => b.id.length > a.length ? b.id : a, ''); });
 ok('the longest outfit still fits the server limit of 600 characters', JSON.stringify(long).length < 600);

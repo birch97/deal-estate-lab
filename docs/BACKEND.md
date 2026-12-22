@@ -45,6 +45,9 @@ repo's secrets. Until it is deployed, the lab client keeps using the live server
 
 ## All items for chosen players
 
+**Has no effect today:** every Locker item is open to everyone. The flag is kept for the day some items are locked; the
+app would then check `SOCIAL.allItems()`.
+
 The owner can unlock every Locker item, now and later, on any account.
 
 1. Once: add a repository secret `ADMIN_KEY` (a random password of 24 characters or more), then run **Deploy lab server**

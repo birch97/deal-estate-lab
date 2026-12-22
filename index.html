@@ -12,9 +12,9 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
-<link rel="stylesheet" href="victory.css?v=20261222lab16">
-<link rel="stylesheet" href="locker.css?v=20261222lab16">
-<link rel="stylesheet" href="profile.css?v=20261222lab16">
+<link rel="stylesheet" href="victory.css?v=20261222lab17">
+<link rel="stylesheet" href="locker.css?v=20261222lab17">
+<link rel="stylesheet" href="profile.css?v=20261222lab17">
 <style>
 :root{--ad-h:0px;color-scheme:dark;--ink:#1d1a16;--paper:#fffaf0;--paper2:#f3ead6;--red:#d83a3f;--red2:#a92a2f;--gold:#f4c860;--teal:#0b2230;--line:#dcd2bb;--muted:#6f675a;--fd:"Lilita One","Arial Black",sans-serif;--ft:"Nunito","Segoe UI",Arial,sans-serif}
 *{box-sizing:border-box;min-width:0}
@@ -631,19 +631,19 @@ body:not(.ingame)>#toasts{top:auto!important;bottom:calc(var(--sab,0px) + var(--
 }
 </script>
 <!-- Bump ?v= on every release so browsers fetch the new game files instead of a cached copy. -->
-<script src="config.js?v=20261222lab16"></script>
-<script src="server-pick.js?v=20261222lab16"></script>
+<script src="config.js?v=20261222lab17"></script>
+<script src="server-pick.js?v=20261222lab17"></script>
 <script>
 // Lab build marker: a small corner tag so testers know they are on the test copy.
 document.addEventListener('DOMContentLoaded', () => { if (!(window.DE_CONFIG || {}).lab) return; const t = document.createElement('div'); t.id = 'labTag'; t.textContent = 'LAB \u00b7 test cards + locker'; t.style.cssText = 'position:fixed;left:50%;bottom:calc(4px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;pointer-events:none;font:700 10px/1 system-ui,sans-serif;letter-spacing:.08em;color:#1b1b1b;background:#f4c860;padding:3px 8px;border-radius:9px;opacity:.85'; document.body.appendChild(t); });
 </script>
-<script src="ads.js?v=20261222lab16"></script>
-<script src="net-relay.js?v=20261222lab16"></script>
-<script src="net-cloud.js?v=20261222lab16"></script>
-<script src="matchmaker.js?v=20261222lab16"></script>
-<script src="social.js?v=20261222lab16"></script>
-<script src="engine.js?v=20261222lab16"></script>
-<script src="stats.js?v=20261222lab16"></script>
+<script src="ads.js?v=20261222lab17"></script>
+<script src="net-relay.js?v=20261222lab17"></script>
+<script src="net-cloud.js?v=20261222lab17"></script>
+<script src="matchmaker.js?v=20261222lab17"></script>
+<script src="social.js?v=20261222lab17"></script>
+<script src="engine.js?v=20261222lab17"></script>
+<script src="stats.js?v=20261222lab17"></script>
 <script>
 {
   const s = document.createElement('script');
@@ -651,8 +651,8 @@ document.addEventListener('DOMContentLoaded', () => { if (!(window.DE_CONFIG || 
   s.src = 'vendor/three.lab.min.js?v=r158b';
   // three first, then the game's 3D and UI files: downloaded together, run in this order
   const files = ['art.js', 'kit.js', 'avatars.js', 'cosmetics.js', 'tables.js', 'dice.js', 'plates.js', 'moves.js', 'wear.js', 'cards.js', 'buildings.js', 'skylines.js', 'sounds.js', 'victories.js', 'victory.js', 'loadout.js', 'scene.js', 'locker.js', 'profile.js', 'app.js'];
-  files.forEach(f => { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'script'; l.href = f + '?v=20261222lab16'; document.head.appendChild(l); });
-  const next = () => files.forEach(f => { const e = document.createElement('script'); e.async = false; e.src = f + '?v=20261222lab16'; document.body.appendChild(e); });
+  files.forEach(f => { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'script'; l.href = f + '?v=20261222lab17'; document.head.appendChild(l); });
+  const next = () => files.forEach(f => { const e = document.createElement('script'); e.async = false; e.src = f + '?v=20261222lab17'; document.body.appendChild(e); });
   s.onload = next;
   s.onerror = () => {
     const f = document.createElement('script'); f.src = 'vendor/three.min.js'; f.onload = next;

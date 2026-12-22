@@ -1,7 +1,7 @@
 // Copies the game into www/ for the iOS app. The website serves the same files straight from the repo root.
 import { cpSync, mkdirSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-const FILES = ['index.html', 'config.js', 'ads.js', 'net-relay.js', 'server-pick.js', 'net-cloud.js', 'matchmaker.js', 'social.js', 'engine.js', 'art.js', 'avatars.js', 'cosmetics.js', 'victory.js', 'victory.css', 'scene.js', 'locker.js', 'locker.css', 'stats.js', 'profile.js', 'profile.css', 'app.js',
+const FILES = ['index.html', 'config.js', 'ads.js', 'net-relay.js', 'server-pick.js', 'net-cloud.js', 'matchmaker.js', 'social.js', 'engine.js', 'art.js', 'kit.js', 'avatars.js', 'cosmetics.js', 'tables.js', 'dice.js', 'plates.js', 'moves.js', 'wear.js', 'cards.js', 'buildings.js', 'skylines.js', 'sounds.js', 'victories.js', 'victory.js', 'victory.css', 'loadout.js', 'scene.js', 'locker.js', 'locker.css', 'stats.js', 'profile.js', 'profile.css', 'app.js',
   'privacy.html', 'support.html', 'terms.html', 'legal.js', 'icon-180.png', 'icon-192.png', 'vendor'];
 execFileSync(process.execPath, ['scripts/check-brand.mjs'], { stdio: 'inherit' });
 // Apple guideline 1.2 needs published contact information and a working report route.

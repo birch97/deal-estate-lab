@@ -1,5 +1,5 @@
-/* Deal Estate — cosmetics: the content catalog, the player's saved loadout, and the 3D builders for
-   tables, dice, emotes and accessories. Everything here is cosmetic: it never changes a rule. Unknown or missing ids
+/* Deal Estate — cosmetics: the first tables, dice, emotes and nameplates, and the code that builds them. tables.js, dice.js,
+   plates.js and moves.js add more; wear.js holds the accessories; loadout.js the catalog and what the player has equipped. Everything here is cosmetic: it never changes a rule. Unknown or missing ids
    always fall back to the default, so an older build that meets a newer item just shows today's look. */
 /* Deal Estate — table designs (the `table` content kind). Each entry is drawn in code: a felt painted on a canvas,
    materials for the wood, rim and pedestal, and optional props. scene.js builds the one picked with TABLES.build().
@@ -11,7 +11,7 @@
   const FD = '"Lilita One", "Arial Black", sans-serif';
   const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647); // seeded, so a design looks the same every load
 
-  function noise(g, S, amt) { const img = g.getImageData(0, 0, S, S); for (let i = 0; i < img.data.length; i += 4) { const n = (Math.random() - .5) * amt; img.data[i] += n; img.data[i + 1] += n; img.data[i + 2] += n; } g.putImageData(img, 0, 0); }
+  function noise(g, S, amt) { const q = g.canvas.width, img = g.getImageData(0, 0, q, q); for (let i = 0; i < img.data.length; i += 4) { const n = (Math.random() - .5) * amt; img.data[i] += n; img.data[i + 1] += n; img.data[i + 2] += n; } g.putImageData(img, 0, 0); }
   function ringText(g, c, r, txt, size, color) {
     g.fillStyle = color; g.font = size + 'px ' + FD; g.textAlign = 'center'; g.textBaseline = 'middle';
     for (let i = 0; i < txt.length; i++) { const a = i / txt.length * TAU; g.save(); g.translate(c + Math.cos(a) * r, c + Math.sin(a) * r); g.rotate(a + Math.PI / 2); g.fillText(txt[i], 0, 0); g.restore(); }
@@ -137,28 +137,31 @@
   ];
   const byId = id => LIST.find(t => t.id === id || t.id === 'table.' + id) || LIST[0];
 
-  /** Builds a design's table as one group. aniso = the renderer's max anisotropy. Returns { group, light, tick(t) }. */
+  /** Builds a design's table as one group. aniso = the renderer's max anisotropy. Returns { group, light, tick(t) }.
+      A design gives paint(g, S, c, glowCtx), materials for wood, rim, ped and felt, and may add props(grp) and anim(t, grp). */
+  const small = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
   function build(id, aniso) {
-    const des = byId(id), grp = new T.Group(); grp.userData.id = des.id;
+    const K = window.KIT, des = byId(id), grp = new T.Group(); grp.userData.id = des.id;
     const tex = cv => { const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = aniso || 4; return t; };
     const mat = o => {
-      const p = Object.assign({}, o); delete p.tube; delete p.y; delete p.canvas; delete p.repeat;
+      const p = Object.assign({ own: 1, envMapIntensity: .6 }, o); ['tube', 'y', 'canvas', 'repeat', 'color', 'shape'].forEach(k => delete p[k]);
       if (o.canvas) { const t = tex(o.canvas()); t.wrapS = t.wrapT = T.RepeatWrapping; if (o.repeat) t.repeat.set(o.repeat[0], o.repeat[1]); p.map = t; }
-      return new T.MeshStandardMaterial(p);
+      return K.mat(o.color || '#ffffff', p);
     };
-    const S = 1024, c = S / 2, cv = document.createElement('canvas'); cv.width = cv.height = S;
-    let gcv = null; if (des.glow) { gcv = document.createElement('canvas'); gcv.width = gcv.height = S; }
-    des.paint(cv.getContext('2d'), S, c, gcv && gcv.getContext('2d'));
+    // painted in 1024 units on a sharper canvas, so close-ups stay crisp
+    const S = 1024, c = S / 2, Q = small ? 1024 : 1536, page = () => { const cv = K.canvas(Q), g = cv.getContext('2d'); g.scale(Q / S, Q / S); return g; };
+    const pg = page(), gg = des.glow ? page() : null; des.paint(pg, S, c, gg);
     const wood = mat(des.wood);
     const top = new T.Mesh(new T.CylinderGeometry(9.6, 9.3, 0.6, 96), wood); top.position.y = -0.31; top.receiveShadow = true; top.castShadow = true; grp.add(top);
-    const ped = new T.Mesh(new T.CylinderGeometry(1.4, 2.6, 2.6, 48), des.ped ? mat(des.ped) : wood); ped.position.y = -1.9; grp.add(ped);
+    const ped = new T.Mesh(des.ped && des.ped.shape ? K.lathe(des.ped.shape, 48) : K.lathe([[2.7, -1.3], [2.7, -1.3], [2.62, -1.1], [1.7, -.8], [1.25, 0], [1.5, .9], [2.6, 1.3], [2.6, 1.3]], 48), des.ped ? mat(des.ped) : wood); ped.position.y = -1.9; grp.add(ped);
     const ro = des.rim, rim = new T.Mesh(new T.TorusGeometry(9.45, ro.tube || 0.12, 16, 160), mat(ro));
     rim.rotation.x = Math.PI / 2; rim.position.y = ro.y || 0; rim.castShadow = !!ro.tube && ro.tube > .3; grp.add(rim);
-    const fm = { map: tex(cv), roughness: .92 }; if (gcv) { fm.emissive = new T.Color('#ffffff'); fm.emissiveMap = tex(gcv); fm.emissiveIntensity = des.glow; }
-    const felt = new T.Mesh(new T.CircleGeometry(9.2, 96), new T.MeshStandardMaterial(fm));
+    const fm = Object.assign({ map: tex(pg.canvas), roughness: .92, envMapIntensity: .25, noRim: 1, own: 1 }, des.felt || {}); if (gg) { fm.emissive = '#ffffff'; fm.emissiveMap = tex(gg.canvas); fm.emissiveIntensity = des.glow; }
+    const felt = new T.Mesh(new T.CircleGeometry(9.2, 96), K.mat('#ffffff', fm));
     felt.rotation.x = -Math.PI / 2; felt.position.y = 0.001; felt.receiveShadow = true; grp.add(felt);
     if (des.props) des.props(grp);
-    const bobs = []; grp.traverse(o => { if (o.userData.bob) { o.userData.y0 = o.position.y; bobs.push(o); } });
+    const bobs = []; grp.traverse(o => { if (o.userData.bob) { o.userData.dyn = 1; o.userData.y0 = o.position.y; bobs.push(o); } });
+    K.bake(grp);
     return {
       group: grp, light: des.light || '#ffb35c',
       tick(t) { if (des.anim) des.anim(t, grp); if (des.spin) felt.rotation.z = -t * des.spin * .1; bobs.forEach((o, i) => { o.position.y = o.userData.y0 + Math.sin(t * 1.6 + i) * .05; o.rotation.z = Math.sin(t * 1.1 + i) * .06; }); },
@@ -197,7 +200,7 @@
       const belt = new T.Mesh(new T.RingGeometry(8.85, 9.7, 160), M({ map: (() => { const t = new T.CanvasTexture(stripes(['#3a3d44', '#2c2e34'], 200)); t.colorSpace = T.SRGBColorSpace; return t; })(), roughness: .6, side: T.DoubleSide }));
       belt.rotation.x = -Math.PI / 2; belt.position.y = .04; belt.receiveShadow = true; grp.add(belt);
       const inner = new T.Mesh(new T.TorusGeometry(8.82, .06, 8, 160), M({ color: '#c8ccd4', metalness: .9, roughness: .3 })); inner.rotation.x = Math.PI / 2; inner.position.y = .1; grp.add(inner);
-      const plates = new T.Group(); grp.add(plates); grp.userData.plates = plates;
+      const plates = new T.Group(); plates.userData.dyn = 1; grp.add(plates); grp.userData.plates = plates;
       const rice = M({ color: '#fbfaf4', roughness: .8 }), salmon = M({ color: '#ff8a5c', roughness: .35 }), tuna = M({ color: '#d7263d', roughness: .35 }), egg = M({ color: '#ffd23f', roughness: .5 }), nori = M({ color: '#16241a', roughness: .6 }), roe = M({ color: '#ff6a00', roughness: .2, emissive: '#7a2000', emissiveIntensity: .3 });
       const rims = ['#ffffff', '#d7263d', '#2f6bd8', '#f4c860', '#1fae6a'];
       const n = 14;
@@ -219,7 +222,7 @@
         p.scale.setScalar(1.5); p.position.set(Math.cos(a) * 9.28, .05, Math.sin(a) * 9.28); p.rotation.y = -a; plates.add(p);
       }
     },
-    anim(t, grp) { const p = grp.userData.plates; if (p) p.rotation.y = -t * .08; },
+    anim(t, grp) { const p = grp.userData.plates;  if (p) p.rotation.y = -t * .08; },
   });
 })();
 (function () {
@@ -262,29 +265,21 @@
 (function () {
   const T = THREE;
   const FACEV = [3, 4, 1, 6, 2, 5];   // box faces +x,-x,+y,-y,+z,-z, as scene.js rolls them
-  const envs = new WeakMap(), mats = new Map();
+  const mats = new Map();
   const byId = id => DICE.LIST.find(d => d.id === id || d.id === 'dice.' + id) || DICE.LIST[0];
-  // a small studio environment, only on the dice materials, so metal dice shine without relighting the table
-  function env(R) {
-    if (!R) return null; if (envs.has(R)) return envs.get(R);
-    const es = new T.Scene(); es.background = new T.Color('#9aa6bd');
-    [[0, 8, 0, '#ffffff', 6], [8, 2, 4, '#ffd9a0', 3], [-8, 3, -4, '#a0c8ff', 3]].forEach(([x, y, z, c, s]) => { const m = new T.Mesh(new T.PlaneGeometry(s, s), new T.MeshBasicMaterial({ color: c, side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); es.add(m); });
-    let tx = null; try { const pm = new T.PMREMGenerator(R); tx = pm.fromScene(es, .04).texture; pm.dispose(); } catch (e) { tx = null; }
-    envs.set(R, tx); return tx;
-  }
-  function materials(id, R) {
-    const d = byId(id), key = d.id + (R ? '' : '-noenv');
-    if (mats.has(key)) return mats.get(key);
-    const e = d.mat && d.mat.metalness ? env(R) : null;
+  /** The six face materials of a design, painted once. */
+  function materials(id) {
+    const d = byId(id); if (mats.has(d.id)) return mats.get(d.id);
     const list = FACEV.map(v => {
       const cv = document.createElement('canvas'); cv.width = cv.height = 256; d.face(cv.getContext('2d'), 256, v);
       const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
-      const o = Object.assign({ map: t }, d.mat); if (d.glow) { o.emissive = new T.Color('#ffffff'); o.emissiveMap = t; o.emissiveIntensity = d.glow * .55; }
-      if (e) { o.envMap = e; o.envMapIntensity = 1.1; }
-      return new T.MeshStandardMaterial(o);
+      return KIT.mat('#ffffff', Object.assign({ map: t, own: 1 }, d.glow ? { glow: d.glow * .55 } : {}, d.mat));
     });
-    mats.set(key, list); return list;
+    mats.set(d.id, list); return list;
   }
+  let geo = null;
+  /** One rounded cube, .72 wide, shared by every die. */
+  DICE.geometry = () => geo || (geo = KIT.rbox(.72, .72, .72, .11, 3));
   DICE.byId = byId; DICE.materials = materials; DICE.FACEV = FACEV;
 })();
 
@@ -470,212 +465,22 @@
   ];
   const byId = id => LIST.find(e => e.id === id) || null;
   /** Starts an emote on an avatar. props: a group in the avatar's own space; pose: a group the body sits in. */
-  function start(id, props, pose, top, t) {
+  function start(id, props, pose, top, t) {   // an entry with own: 1 (moves.js) owns its props and particles
     const E = byId(id); if (!E) return null;
     const P = new T.Group(); props.add(P);
-    const st = E.setup(P, top || 3); let last = t;
-    const po = { y: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1 };
-    const apply = () => { pose.position.y = po.y; pose.rotation.set(po.rx, po.ry, po.rz); pose.scale.set(po.sx, po.sy, po.sx); };
+    const st = E.setup(P, top || 3); let last = t; if (E.own) KIT.bake(P);
+    const po = { x: 0, y: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1 };
+    const apply = () => { pose.position.set(po.x, po.y, 0); pose.rotation.set(po.rx, po.ry, po.rz); pose.scale.set(po.sx, po.sy, po.sx); };
     return {
       id, update(now) {
         const u = (now - t) / E.d, dt = Math.min(.05, Math.max(0, now - last)); last = now;
         if (u >= 1) { this.stop(); return false; }
-        Object.assign(po, { y: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1 }); E.frame(Math.max(0, u), st, po, dt); apply(); return true;
+        Object.assign(po, { x: 0, y: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1 }); E.frame(Math.max(0, u), st, po, dt); if (st.fx) st.fx.forEach(f => f.tick(now - t)); apply(); return true;
       },
-      stop() { props.remove(P); Object.assign(po, { y: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1 }); apply(); },
+      stop() { props.remove(P); if (E.own) KIT.dispose(P); Object.assign(po, { x: 0, y: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1 }); apply(); },
     };
   }
-  window.EMOTES = { LIST, byId, start };
-})();
-
-/* Deal Estate — accessories (the `hat`, `face` and `neck` content kinds). One item fits every avatar: each avatar
-   in avatars.js marks three anchors (acc.hat, acc.face, acc.neck) and every item here is built once at unit size:
-   a hat for a head 1 wide, glasses for eyes 1 apart, neckwear as a ring of radius 1. dress() snaps an item to its
-   anchor and scales it. A built-in piece tagged userData.acc (the Duchess's pearls, Octavius's chain…) hides only
-   while that slot is filled. Purely cosmetic; unknown ids are ignored, so an older build just shows the bare avatar. */
-(function () {
-  'use strict';
-  const T = window.THREE, TAU = Math.PI * 2;
-  const FD = '"Lilita One", "Arial Black", sans-serif';
-  const M = (c, o) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: .45 }, o || {}));
-  const GOLD = () => M('#f4c860', { metalness: .9, roughness: .22 });
-  const mesh = (geo, mat, x, y, z) => { const m = new T.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.castShadow = true; return m; };
-  const texCache = {};
-  function tex(key, w, h, draw) {
-    if (texCache[key]) return texCache[key];
-    const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
-    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return (texCache[key] = t);
-  }
-  const stripes = (key, cols, n, vertical) => tex(key, 256, 256, (g, w, h) => { for (let i = 0; i < n; i++) { g.fillStyle = cols[i % cols.length]; if (vertical) g.fillRect(i * w / n, 0, w / n + 1, h); else g.fillRect(0, i * h / n, w, h / n + 1); } });
-  const glyph = (key, ch, fg, bg, px) => tex(key, 256, 256, (g, w, h) => { if (bg) { g.fillStyle = bg; g.fillRect(0, 0, w, h); } g.fillStyle = fg; g.font = px + 'px ' + FD; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, w / 2, h / 2 + 10); });
-  const lensMat = (c, o) => new T.MeshPhysicalMaterial(Object.assign({ color: c, roughness: .05, metalness: .2, clearcoat: 1, transparent: true, opacity: .88 }, o || {}));
-
-  // ---------------- hats: base at y=0, sized for a head 1 wide ----------------
-  const HATS = [
-    { id: 'tophat', name: 'Top Hat', blurb: 'The landlord classic, gold band', build() {
-      const g = new T.Group(), blk = M('#1d1b22', { roughness: .5 });
-      g.add(mesh(new T.CylinderGeometry(.62, .62, .04, 32), blk, 0, .02, 0));
-      g.add(mesh(new T.CylinderGeometry(.38, .36, .66, 32), blk, 0, .37, 0));
-      g.add(mesh(new T.CylinderGeometry(.367, .367, .12, 32), GOLD(), 0, .1, 0));
-      g.add(mesh(new T.BoxGeometry(.14, .14, .03), M('#d83a3f', { metalness: .3 }), 0, .1, .37));
-      return g; } },
-    { id: 'hard', name: 'Hard Hat', blurb: 'Under construction: one more hotel', build() {
-      const g = new T.Group(), y = M('#ffc21a', { roughness: .35 });
-      const d = mesh(new T.SphereGeometry(.46, 28, 12, 0, TAU, 0, Math.PI / 2), y); d.scale.set(1, .95, 1.05); g.add(d);
-      const br = mesh(new T.CylinderGeometry(.54, .54, .03, 32), y, 0, .015, .06); br.scale.set(1, 1, 1.12); g.add(br);
-      const r = mesh(new T.TorusGeometry(.44, .035, 8, 28, Math.PI), y); r.rotation.y = Math.PI / 2; g.add(r);
-      const lab = mesh(new T.PlaneGeometry(.26, .12), new T.MeshBasicMaterial({ map: glyph('de', 'DE', '#1d1b22', '#ffc21a', 110), transparent: true }), 0, .2, .43); lab.rotation.x = -.45; g.add(lab);
-      return g; } },
-    { id: 'crown', name: 'Tycoon Crown', blurb: 'Own three full sets, act like it', build() {
-      const g = new T.Group(), band = GOLD(); band.side = T.DoubleSide;
-      g.add(mesh(new T.CylinderGeometry(.4, .38, .26, 32, 1, true), band, 0, .13, 0));
-      const pt = GOLD();
-      for (let i = 0; i < 7; i++) { const a = i / 7 * TAU; g.add(mesh(new T.ConeGeometry(.09, .24, 10), pt, Math.sin(a) * .39, .37, Math.cos(a) * .39)); g.add(mesh(new T.SphereGeometry(.035, 8, 6), pt, Math.sin(a) * .39, .5, Math.cos(a) * .39)); }
-      ['#d83a3f', '#2fb4ff', '#3bd46a'].forEach((c, i) => { const a = (i - 1) * .6; g.add(mesh(new T.SphereGeometry(.055, 12, 8), M(c, { roughness: .1, metalness: .2 }), Math.sin(a) * .405, .13, Math.cos(a) * .405)); });
-      return g; } },
-    { id: 'party', name: 'Party Cone', blurb: 'Block party, every turn', build() {
-      const g = new T.Group();
-      const c = mesh(new T.ConeGeometry(.3, .78, 28), M('#ffffff', { map: stripes('party', ['#2fb4ff', '#ffd23f', '#ff5fa2', '#7cf06a'], 8, true), roughness: .6 }), 0, .39, 0); c.rotation.z = .12; g.add(c);
-      g.add(mesh(new T.SphereGeometry(.1, 14, 10), M('#ffffff', { roughness: .9 }), -.05, .8, 0));
-      const r = mesh(new T.TorusGeometry(.3, .04, 8, 24), M('#ffd23f'), 0, .02, 0); r.rotation.x = Math.PI / 2; g.add(r);
-      return g; } },
-    { id: 'prop', name: 'Propeller Cap', blurb: 'Spins faster on your turn', build() {
-      const g = new T.Group();
-      ['#d83a3f', '#ffd23f', '#2fb4ff', '#3bd46a'].forEach((c, i) => g.add(mesh(new T.SphereGeometry(.44, 12, 10, i * TAU / 4, TAU / 4, 0, Math.PI / 2), M(c, { roughness: .55 }))));
-      g.add(mesh(new T.CylinderGeometry(.42, .42, .025, 28, 1, false, -Math.PI / 2.4, Math.PI / 1.2), M('#d83a3f'), 0, .012, .12));
-      g.add(mesh(new T.CylinderGeometry(.025, .025, .16, 8), M('#bbbbbb', { metalness: .8 }), 0, .5, 0));
-      const p = new T.Group(); p.position.y = .58; g.add(p);
-      [-1, 1].forEach(s => { const b = mesh(new T.BoxGeometry(.4, .015, .1), M(s > 0 ? '#ffd23f' : '#2fb4ff'), s * .21, 0, 0); b.rotation.x = s * .3; p.add(b); });
-      p.add(mesh(new T.SphereGeometry(.045, 10, 8), M('#d83a3f')));
-      let spin = .5, last = 0;
-      g.userData.tick = (t, active) => { const dt = Math.min(.05, Math.max(0, t - last)); last = t; spin += dt * (active ? 18 : 2.5); p.rotation.y = spin; };
-      return g; } },
-    { id: 'baron', name: 'Land Baron', blurb: 'Ten-gallon hat, hundred-acre ego', build() {
-      const g = new T.Group(), br = M('#8a5a2b', { roughness: .7 });
-      const rim = mesh(new T.TorusGeometry(.52, .09, 10, 32), br, 0, .06, 0); rim.rotation.x = Math.PI / 2; rim.scale.set(1.05, 1.25, .5); g.add(rim);
-      const disc = mesh(new T.CylinderGeometry(.58, .58, .03, 32), br, 0, .02, 0); disc.scale.set(1.05, 1, 1.25); g.add(disc);
-      const cr = mesh(new T.SphereGeometry(.38, 24, 12), br, 0, .2, 0); cr.scale.set(1, .95, 1.1); g.add(cr);
-      g.add(mesh(new T.BoxGeometry(.06, .2, .5), M('#6e4520', { roughness: .8 }), 0, .55, 0));
-      const band = mesh(new T.CylinderGeometry(.385, .385, .07, 28), M('#1d1b22'), 0, .1, 0); band.scale.set(1, 1, 1.1); g.add(band);
-      g.add(mesh(new T.SphereGeometry(.04, 10, 8), GOLD(), 0, .1, .43));
-      return g; } },
-  ];
-
-  // ---------------- eyewear: lenses at x = ±.5 (eyes 1 apart), facing +z ----------------
-  function arms(g, mat, x, len, th) { [-1, 1].forEach(s => g.add(mesh(new T.BoxGeometry(th, th, len), mat, s * x, .05, -len / 2))); }
-  function heart() { const s = new T.Shape(); s.moveTo(0, -.32); s.bezierCurveTo(-.08, -.2, -.42, -.05, -.38, .15); s.bezierCurveTo(-.34, .36, -.06, .38, 0, .17); s.bezierCurveTo(.06, .38, .34, .36, .38, .15); s.bezierCurveTo(.42, -.05, .08, -.2, 0, -.32); return s; }
-  const EYES = [
-    { id: 'aviator', name: 'Aviators', blurb: 'Gold frames, mirrored lenses', build() {
-      const g = new T.Group(), gd = GOLD(), ln = lensMat('#2e4a3a', { metalness: .7, roughness: .02 });
-      [-1, 1].forEach(s => { const f = mesh(new T.TorusGeometry(.38, .04, 8, 32), gd, s * .5, 0, 0); f.scale.set(1.05, .88, 1); f.rotation.z = s * -.12; g.add(f);
-        const l = mesh(new T.CircleGeometry(.37, 32), ln, s * .5, 0, -.005); l.scale.set(1.05, .88, 1); l.rotation.z = s * -.12; g.add(l); });
-      const br = mesh(new T.CylinderGeometry(.025, .025, .26, 8), gd, 0, .24, 0); br.rotation.z = Math.PI / 2; g.add(br);
-      arms(g, gd, .9, 1.1, .045); return g; } },
-    { id: 'cash', name: 'Cha-Ching Shades', blurb: 'Dollar signs where your eyes were', build() {
-      const g = new T.Group(), fr = M('#1d6b3a', { roughness: .3 }), t = glyph('cash', '$', '#f4c860', '#17432a', 230);
-      const ln = new T.MeshStandardMaterial({ map: t, emissive: '#f4c860', emissiveMap: t, emissiveIntensity: .35, roughness: .15 });
-      [-1, 1].forEach(s => { const rim = mesh(new T.CylinderGeometry(.42, .42, .08, 32), fr, s * .5, 0, -.02); rim.rotation.x = Math.PI / 2; g.add(rim); g.add(mesh(new T.CircleGeometry(.36, 32), ln, s * .5, 0, .025)); });
-      g.add(mesh(new T.BoxGeometry(.2, .07, .06), fr, 0, .12, 0));
-      arms(g, fr, .9, 1.1, .06); return g; } },
-    { id: 'heart', name: 'Love This Deal', blurb: 'Heart lenses for a sweet trade', build() {
-      const g = new T.Group(), fr = M('#ff3d8b', { roughness: .3 }), ln = lensMat('#ff9cc6', { opacity: .75 });
-      const geo = new T.ExtrudeGeometry(heart(), { depth: .07, bevelEnabled: true, bevelSize: .02, bevelThickness: .02, bevelSegments: 2 }), lg = new T.ShapeGeometry(heart());
-      [-1, 1].forEach(s => { const f = mesh(geo, fr, s * .5, 0, -.06); f.scale.set(1.25, 1.25, 1); g.add(f); g.add(mesh(lg, ln, s * .5, 0, .04)); });
-      g.add(mesh(new T.BoxGeometry(.2, .06, .06), fr, 0, .14, 0));
-      arms(g, fr, .95, 1.1, .055); return g; } },
-    { id: '3d', name: 'Big Screen 3D', blurb: 'Red, blue and cinema-ready', build() {
-      const g = new T.Group(), w = M('#fbfbf6', { roughness: .6 });
-      const s = new T.Shape(); s.moveTo(-1, -.4); s.lineTo(1, -.4); s.lineTo(1, .42); s.lineTo(-1, .42); s.lineTo(-1, -.4);
-      [-1, 1].forEach(k => { const h = new T.Path(), cx = k * .5; h.moveTo(cx - .36, -.3); h.lineTo(cx + .36, -.3); h.lineTo(cx + .36, .3); h.lineTo(cx - .36, .3); h.lineTo(cx - .36, -.3); s.holes.push(h); });
-      g.add(mesh(new T.ExtrudeGeometry(s, { depth: .05, bevelEnabled: false }), w, 0, 0, -.03));
-      [['#ff2b3b', -1], ['#22d3ff', 1]].forEach(([c, k]) => g.add(mesh(new T.PlaneGeometry(.72, .6), lensMat(c, { opacity: .72 }), k * .5, 0, 0)));
-      arms(g, w, .98, 1.1, .06); return g; } },
-    { id: 'pixel', name: 'Pixel Shades', blurb: 'Drop them on after a takeover', build() {
-      const g = new T.Group(), b = M('#0e0e12', { roughness: .4 }), wh = M('#ffffff', { roughness: .4 }), P = .13, box = new T.BoxGeometry(P, P, .07);
-      ['XXXXXXXXXXXXXXX', 'XWXXXXX.XWXXXXX', '.XXXXX...XXXXX.', '..XXX.....XXX..'].forEach((r, y) => [...r].forEach((c, x) => { if (c !== '.') g.add(mesh(box, c === 'W' ? wh : b, (x - 7) * P * .96, .2 - y * P, 0)); }));
-      arms(g, b, .93, 1.1, .07); return g; } },
-    { id: 'specs', name: 'Bookkeeper Specs', blurb: 'For counting rent to the last million', build() {
-      const g = new T.Group(), fr = M('#3a2416', { roughness: .35 }), ln = lensMat('#dff3ff', { opacity: .28 });
-      [-1, 1].forEach(s => { g.add(mesh(new T.TorusGeometry(.36, .075, 10, 32), fr, s * .5, 0, 0)); g.add(mesh(new T.CircleGeometry(.34, 28), ln, s * .5, 0, 0)); });
-      g.add(mesh(new T.TorusGeometry(.12, .04, 8, 14, Math.PI), fr, 0, .06, 0));
-      arms(g, fr, .88, 1.1, .06);
-      const ch = mesh(new T.TorusGeometry(.6, .012, 6, 32, Math.PI), GOLD(), 0, -.05, -.25); ch.rotation.set(-1.1, 0, Math.PI); ch.scale.set(1.45, 1, 1); g.add(ch);
-      return g; } },
-  ];
-
-  // ---------------- neckwear: a flat ring of radius 1, front at +z; `front` holds what hangs from the front ----------------
-  function ring(n, fn) { for (let i = 0; i < n; i++) { const a = i / n * TAU; fn(Math.sin(a), Math.cos(a), a, i); } }
-  function front(g, o) { const f = new T.Group(); f.position.set(0, 0, 1); f.rotation.x = -o.dip; f.scale.setScalar(o.pend || 1); g.add(f); return f; }
-  function band(g, color, tube) { const t = mesh(new T.TorusGeometry(1, tube, 6, 48), M(color, { roughness: .6 })); t.rotation.x = Math.PI / 2; g.add(t); }
-  const NECK = [
-    { id: 'chain', name: 'Big Money Chain', blurb: 'Chunky gold, a $ the size of a hotel', build(o) {
-      const g = new T.Group(), gd = GOLD(), link = new T.TorusGeometry(.08, .03, 6, 12);
-      ring(34, (x, z, a, i) => { const l = mesh(link, gd, x, 0, z); l.rotation.order = 'YXZ'; l.rotation.y = a; l.rotation.x = i % 2 ? Math.PI / 2 : 0; l.scale.set(1.45, 1, 1); g.add(l); });
-      const f = front(g, o);
-      const d = mesh(new T.CylinderGeometry(.34, .34, .07, 32), gd, 0, -.42, .08); d.rotation.x = Math.PI / 2; f.add(d);
-      f.add(mesh(new T.CircleGeometry(.29, 28), new T.MeshStandardMaterial({ map: glyph('chain', '$', '#8a5a10', '#f4c860', 220), metalness: .6, roughness: .3 }), 0, -.42, .12));
-      f.add(mesh(new T.TorusGeometry(.08, .025, 8, 12), gd, 0, -.06, .06));
-      return g; } },
-    { id: 'bow', name: 'Bow Tie', blurb: 'Dressed up for the auction', build(o) {
-      const g = new T.Group(), red = M('#d83a3f', { roughness: .4 }), f = front(g, o);
-      [-1, 1].forEach(s => { const c = mesh(new T.ConeGeometry(.24, .42, 4), red, s * .22, -.06, .05); c.rotation.z = s * Math.PI / 2; c.scale.set(1, 1, .45); f.add(c); });
-      const k = mesh(new T.SphereGeometry(.1, 14, 10), M('#a8242a'), 0, -.06, .1); k.scale.set(1, 1, .7); f.add(k);
-      band(g, '#a8242a', .03);
-      return g; } },
-    { id: 'lei', name: 'Pool Party Lei', blurb: 'Aloha, that’ll be 5M in rent', build() {
-      const g = new T.Group(), cols = ['#ff5fa2', '#ffd23f', '#ffffff', '#ff8a3c', '#c58cff'].map(c => M(c, { roughness: .7 })), mid = M('#ffcf3a'), pet = new T.SphereGeometry(.09, 8, 6), dot = new T.SphereGeometry(.05, 8, 6);
-      ring(22, (x, z, a, i) => { const fl = new T.Group(); fl.position.set(x * 1.02, (i % 2) * .03, z * 1.02); fl.rotation.y = a;
-        for (let p = 0; p < 5; p++) { const pa = p / 5 * TAU; const pe = mesh(pet, cols[i % cols.length], Math.cos(pa) * .09, Math.sin(pa) * .09, 0); pe.scale.set(1, 1, .5); fl.add(pe); }
-        fl.add(mesh(dot, mid, 0, 0, .04)); fl.rotation.x = -Math.PI / 2 + .9; g.add(fl); });
-      return g; } },
-    { id: 'scarf', name: 'Cozy Scarf', blurb: 'Free Parking gets chilly', build(o) {
-      const g = new T.Group(), t = stripes('scarf', ['#d83a3f', '#fff3dc'], 10, true);
-      t.wrapS = T.RepeatWrapping; t.repeat.set(4, 1);
-      const r = mesh(new T.TorusGeometry(1, .22, 12, 40), M('#ffffff', { map: t, roughness: .95 })); r.rotation.x = Math.PI / 2; r.scale.set(1, 1, 1.15); g.add(r);
-      const f = front(g, o);
-      const tail = mesh(new T.BoxGeometry(.34, .8, .1), M('#ffffff', { map: stripes('scarf2', ['#d83a3f', '#fff3dc'], 8, false), roughness: .95 }), .3, -.38, .14); tail.rotation.z = .18; f.add(tail);
-      return g; } },
-    { id: 'keys', name: 'Keys to the City', blurb: 'One giant key, every door on the board', build(o) {
-      const g = new T.Group(), gd = GOLD(); band(g, '#2a6fdb', .03);
-      const f = front(g, o), k = new T.Group(); k.position.set(0, -.25, .12); k.rotation.z = .5; k.scale.setScalar(1.5); f.add(k);
-      k.add(mesh(new T.TorusGeometry(.16, .055, 10, 20), gd));
-      k.add(mesh(new T.BoxGeometry(.08, .62, .06), gd, 0, -.46, 0));
-      k.add(mesh(new T.BoxGeometry(.16, .07, .06), gd, .1, -.66, 0)); k.add(mesh(new T.BoxGeometry(.12, .07, .06), gd, .08, -.52, 0));
-      return g; } },
-    { id: 'medal', name: 'Rent Champ Medal', blurb: 'First place in collecting', build(o) {
-      const g = new T.Group(); band(g, '#2a6fdb', .05);
-      const f = front(g, o);
-      [-1, 1].forEach(s => { const r = mesh(new T.BoxGeometry(.13, .42, .03), M(s > 0 ? '#2a6fdb' : '#d83a3f', { roughness: .6 }), s * .085, -.15, .04); r.rotation.z = s * .38; f.add(r); });
-      const d = mesh(new T.CylinderGeometry(.27, .27, .07, 32), GOLD(), 0, -.56, .05); d.rotation.x = Math.PI / 2; f.add(d);
-      f.add(mesh(new T.CircleGeometry(.22, 28), new T.MeshStandardMaterial({ map: glyph('medal', '1', '#8a5a10', '#f4c860', 210), metalness: .5, roughness: .3 }), 0, -.56, .09));
-      return g; } },
-  ];
-
-  const SLOTS = { hat: HATS, face: EYES, neck: NECK };
-  const byId = (slot, id) => (SLOTS[slot] || []).find(x => x.id === id) || null;
-  const key = fit => fit ? ['hat', 'face', 'neck'].map(s => byId(s, fit[s]) ? fit[s] : '').join('|') : '||';
-  // put the fit on an avatar's group g. parts: the avatar's moving parts an anchor rides on (parts.hat, parts.face)
-  function dress(g, def, parts, fit) {
-    const A = def.acc, objs = [], ticks = [];
-    fit = fit || {};
-    g.traverse(o => { if (o.userData.acc) o.visible = !byId(o.userData.acc, fit[o.userData.acc]); });
-    if (A) ['hat', 'face', 'neck'].forEach(slot => {
-      const it = byId(slot, fit[slot]); if (!it) return;
-      const a = A[slot], o = slot === 'neck' ? it.build({ dip: a.dip, pend: a.pend }) : it.build();
-      const p = slot === 'neck' ? g : (parts[slot] || g), rest = p === g ? new T.Vector3() : (p.userData.rest || p.position), ps = p === g ? new T.Vector3(1, 1, 1) : p.scale;
-      const sz = slot === 'hat' ? a.w : slot === 'face' ? a.s : a.r;
-      o.position.set((0 - rest.x) / ps.x, (a.y - rest.y) / ps.y, (a.z - rest.z) / ps.z);
-      o.scale.set(sz / ps.x, sz / ps.y, sz / ps.z);
-      o.rotation.x = slot === 'hat' ? a.tilt : slot === 'neck' ? a.dip : 0;
-      o.userData.accItem = slot; p.add(o); objs.push(o);
-      o.traverse(m => { if (m.userData.tick) ticks.push(m.userData.tick); });
-    });
-    return {
-      tick(t, active) { for (let i = 0; i < ticks.length; i++) ticks[i](t, active); },
-      remove() { objs.forEach(o => { o.parent && o.parent.remove(o); o.traverse(m => { if (m.geometry) m.geometry.dispose(); }); }); g.traverse(o => { if (o.userData.acc) o.visible = true; }); },
-    };
-  }
-  window.ACCESSORIES = { HATS, EYES, NECK, SLOTS, byId, key, dress };
+  window.EMOTES = { LIST, byId, start, parts: { hand, word, popWord } };
 })();
 
 /* Deal Estate — nameplates (the `nameplate` content kind). The badge that floats over each seat's avatar with the
@@ -691,7 +496,7 @@
     o = o || {}; let s = size; g.font = s + 'px ' + (o.font || FD);
     while (s > 22 && g.measureText(txt).width > maxW) { s -= 2; g.font = s + 'px ' + (o.font || FD); }
     g.textBaseline = 'middle'; g.textAlign = o.center ? 'center' : 'left';
-    const y = o.y || 66;
+    const y = o.y == null ? 66 : o.y;
     if (o.shadow) { g.save(); g.shadowColor = o.shadow; g.shadowBlur = o.blur || 14; g.fillStyle = fill; g.fillText(txt, x, y); g.restore(); }
     if (o.stroke) { g.lineJoin = 'round'; g.lineWidth = o.sw || 8; g.strokeStyle = o.stroke; g.strokeText(txt, x, y); }
     g.fillStyle = fill; g.fillText(txt, x, y);
@@ -782,107 +587,5 @@
     } else draw(g);
     return cv;
   }
-  window.PLATES = { LIST, byId, canvas, W, H };
-})();
-
-// ---------- catalog and loadout ----------
-(function () {
-  const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
-  const slug = id => String(id).split('.').pop();
-  // every kind the locker shows; `soon` kinds are placeholders for planned content
-  const KINDS = [
-    { k: 'avatar', sec: 'me', name: 'Avatar' }, { k: 'color', sec: 'me', name: 'Color' },
-    { k: 'accessory', sec: 'me', name: 'Accessory' }, { k: 'nameplate', sec: 'me', name: 'Nameplate' },
-    { k: 'emote', sec: 'moves', name: 'Emote wheel' }, { k: 'victory', sec: 'moves', name: 'Victory screen' }, { k: 'reaction', sec: 'moves', name: 'Reactions', soon: 'Cheer, sad…' },
-    { k: 'table', sec: 'table', name: 'Table' }, { k: 'dice', sec: 'table', name: 'Dice' }, { k: 'cardback', sec: 'table', name: 'Card back', soon: 'Patterns, foil' },
-    { k: 'buildings', sec: 'table', name: 'Buildings', soon: 'Houses, hotels' }, { k: 'skyline', sec: 'table', name: 'Skyline', soon: 'Sunset, snow…' }, { k: 'celebration', sec: 'table', name: 'Celebration', soon: 'Burst, coins' },
-    { k: 'sounds', sec: 'sound', name: 'Sounds', soon: 'Sound packs' }, { k: 'quickchat', sec: 'sound', name: 'Quick chat', soon: 'Phrase packs' }, { k: 'cardfinish', sec: 'sound', name: 'Card finish', soon: 'Foil, gold' },
-  ];
-  const SECS = [{ s: 'me', name: 'Me', note: 'seen by everyone' }, { s: 'moves', name: 'Moves', note: 'emotes and wins' }, { s: 'table', name: 'Table', note: 'table is used when you host' }, { s: 'sound', name: 'Sound & chat', note: 'coming soon' }];
-  const TORDER = ['default', 'money', 'pizza', 'sushi', 'pool'];
-  const NONE = { id: 'none', name: 'None', blurb: 'Leave this slot empty' };
-  const ACC = ['hat', 'face', 'neck'];
-  const ITEMS = {
-    table: TORDER.map(s => TABLES.byId(s)).map(t => ({ id: slug(t.id), name: t.name, blurb: t.blurb })),
-    dice: DICE.LIST.map(d => ({ id: slug(d.id), name: d.name, blurb: d.blurb })),
-    emote: EMOTES.LIST.map(e => ({ id: e.id, name: e.name, blurb: e.blurb })),
-    // accessory slots: 'none' leaves the slot empty
-    hat: [NONE].concat(ACCESSORIES.HATS.map(a => ({ id: a.id, name: a.name, blurb: a.blurb }))),
-    face: [NONE].concat(ACCESSORIES.EYES.map(a => ({ id: a.id, name: a.name, blurb: a.blurb }))),
-    neck: [NONE].concat(ACCESSORIES.NECK.map(a => ({ id: a.id, name: a.name, blurb: a.blurb }))),
-    nameplate: PLATES.LIST.map(p => ({ id: p.id, name: p.name, blurb: p.blurb })),
-    victory: [
-      { id: 'default', name: 'Classic', blurb: 'Today’s win screen' },
-      { id: 'sold', name: 'SOLD!', blurb: 'Going once, going twice… stamped' },
-      { id: 'hr', name: 'Home Run!', blurb: 'Night game, LED scoreboard, fireworks' },
-      { id: 'ph', name: 'Penthouse', blurb: 'Brass doors open on the top floor' },
-      { id: 'bp', name: 'Block Party', blurb: 'Spray paint and string lights' },
-      { id: 'hs', name: 'Home Sweet Home', blurb: 'Cross-stitched and framed' },
-    ],
-  };
-  // Some looks are earned by playing. Progress comes from this device's stats (stats.js), which the account backs up.
-  // Anything already equipped stays equipped. Add ?unlockall=1 to the page address to try everything (testing).
-  const UNLOCK = {
-    victory: { sold: ['wins', 1], hr: ['wins', 5], ph: ['wins', 15], bp: ['people', 3], hs: ['games', 25] },
-    dice: { gold: ['wins', 3], cash: ['rent', 100], neon: ['nopes', 10], disco: ['games', 40] },
-    hat: { tophat: ['games', 10], crown: ['wins', 10], baron: ['hard', 3] },
-    neck: { chain: ['wins', 8], medal: ['rent', 250] },
-    nameplate: { gold: ['wins', 5], marquee: ['steals', 15], diamond: ['wins', 20] },
-  };
-  const GOAL = { wins: n => 'Win ' + n + (n === 1 ? ' game' : ' games'), people: n => 'Win ' + n + ' games with other people', hard: n => 'Beat Hard bots ' + n + ' times',
-    games: n => 'Play ' + n + ' games', rent: n => 'Collect $' + n + 'M in total', steals: n => 'Steal ' + n + ' properties', nopes: n => 'Play ' + n + ' Nope! cards' };
-  let prog = null, progAt = 0;
-  function progress() {
-    if (prog && Date.now() - progAt < 2000) return prog;
-    const g = (window.STATS && STATS.all ? STATS.all() : []).filter(x => x.r !== 'nc'), wins = g.filter(x => x.r === 'win'), sum = k => g.reduce((t, x) => t + (x[k] | 0), 0);
-    prog = { games: g.length, wins: wins.length, people: wins.filter(x => x.m !== 'bots').length, hard: wins.filter(x => x.m === 'bots' && x.lv === 2).length, rent: sum('ri'), steals: sum('st'), nopes: sum('np') };
-    progAt = Date.now(); return prog;
-  }
-  const allOpen = /[?&]unlockall=1/.test(location.search);
-  // null when the look is free to use, else { goal, have, need }
-  function lockOf(k, id) {
-    const u = !allOpen && UNLOCK[k] && UNLOCK[k][id]; if (!u) return null;
-    const have = progress()[u[0]] || 0; if (have >= u[1]) return null;
-    return { goal: GOAL[u[0]](u[1]), have, need: u[1] };
-  }
-  const DEF = { table: 'default', dice: 'ivory', victory: 'default', nameplate: 'default', hat: 'none', face: 'none', neck: 'none' };
-  const valid = (k, id) => !!(ITEMS[k] && ITEMS[k].some(i => i.id === id));
-  const clean = (k, id) => valid(k, id) ? id : DEF[k];
-  const WHEEL = 8;
-  const cleanWheel = w => { const out = []; for (let i = 0; i < WHEEL; i++) { const id = Array.isArray(w) ? w[i] : null; out.push(valid('emote', id) && !out.includes(id) ? id : null); } return out; };
-  function load() {
-    let o = {}; try { o = JSON.parse(ls.get('de-loadout') || '{}') || {}; } catch (e) { o = {}; }
-    const L = { table: clean('table', o.table), dice: clean('dice', o.dice), victory: clean('victory', o.victory), nameplate: clean('nameplate', o.nameplate), hat: clean('hat', o.hat), face: clean('face', o.face), neck: clean('neck', o.neck), wheel: o.wheel ? cleanWheel(o.wheel) : ['rain', 'clap', 'nope', 'mic', 'sweat', null, null, null], looks: Array.isArray(o.looks) ? o.looks.slice(0, 3) : [], look: typeof o.look === 'number' ? o.look : -1 };
-    return L;
-  }
-  let L = load();
-  const save = () => ls.set('de-loadout', JSON.stringify(L));
-  let seen; try { seen = new Set(JSON.parse(ls.get('de-seen') || '[]')); } catch (e) { seen = new Set(); }
-  const isNew = (k, id) => !!ITEMS[k] && id !== DEF[k] && !seen.has(k + '.' + id);
-  const LOADOUT = {
-    KINDS, SECS, ITEMS, DEF, WHEEL, valid, clean, cleanWheel,
-    get: k => k === 'wheel' ? L.wheel.slice() : L[k],
-    set(k, v) { if (k === 'wheel') L.wheel = cleanWheel(v); else { if (lockOf(k, v) && L[k] !== v) return false; L[k] = clean(k, v); } L.look = -1; save(); return true; },
-    lockOf, progress, UNLOCK,
-    all: () => JSON.parse(JSON.stringify(L)),
-    looks: () => L.looks.slice(), look: () => L.look,
-    saveLook(i, extra) { const lk = Object.assign({ table: L.table, dice: L.dice, victory: L.victory, nameplate: L.nameplate, hat: L.hat, face: L.face, neck: L.neck, wheel: L.wheel.slice() }, extra || {}); if (i == null || i < 0 || i >= L.looks.length) { if (L.looks.length >= 3) L.looks.shift(); L.looks.push(lk); L.look = L.looks.length - 1; } else { L.looks[i] = lk; L.look = i; } save(); return L.look; },
-    useLook(i) { const lk = L.looks[i]; if (!lk) return null; L.table = clean('table', lk.table); L.dice = clean('dice', lk.dice); L.victory = clean('victory', lk.victory); L.nameplate = clean('nameplate', lk.nameplate); L.wheel = cleanWheel(lk.wheel); ACC.forEach(k => { L[k] = clean(k, lk[k]); }); L.look = i; save(); return lk; },
-    isNew, kindNew: k => (ITEMS[k] || []).some(i => isNew(k, i.id)), anyNew: () => Object.keys(ITEMS).some(k => (ITEMS[k] || []).some(i => isNew(k, i.id))),
-    markSeen(k, id) { const key = k + '.' + id; if (seen.has(key)) return; seen.add(key); ls.set('de-seen', JSON.stringify([...seen])); },
-    ACC,
-    // the player's accessories as { hat, face, neck }
-    fit: () => ({ hat: L.hat, face: L.face, neck: L.neck }),
-    // wire form of a fit, [hat, face, neck], and back; anything unknown becomes an empty slot
-    cleanAc: a => ACC.map((k, i) => clean(k, Array.isArray(a) ? a[i] : null)),
-    fitOf: a => { const c = Array.isArray(a) ? a : []; return { hat: c[0], face: c[1], neck: c[2] }; },
-    // what the room sees: the seat's dice, victory screen, accessories and nameplate, and (from the host) the table
-    wire: () => ({ dc: L.dice, vs: L.victory, ac: ACC.map(k => L[k]), np: L.nameplate, tb: L.table }),
-    random(k) { const a = ITEMS[k]; return a[Math.random() * a.length | 0].id; },
-    // a random look this player may use (Randomize in the Locker)
-    randomOpen(k) { const a = ITEMS[k].filter(i => !lockOf(k, i.id)); return a[Math.random() * a.length | 0].id; },
-    // everything as one string, for the account backup, and back
-    dump: () => JSON.stringify(L), restore(str) { try { const o = JSON.parse(str); if (o && typeof o === 'object') { ls.set('de-loadout', JSON.stringify(o)); L = load(); return true; } } catch (e) { } return false; },
-  };
-  window.LOADOUT = LOADOUT;
+  window.PLATES = { LIST, byId, canvas, W, H, draw: { rr, name, dot } };
 })();

@@ -5,12 +5,12 @@
   const { D, COL, ACT, cardName, rentFor, isFull, fullColors, bankTotal, payables, waiting, NOBUILD } = DE;
   const $ = s => document.querySelector(s);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const HUES = [4, 28, 48, 140, 190, 215, 265, 320];
+  const HUES = COLORS.LIST.map(c => c.id);   // seat colors (sounds.js); the first eight are the easiest to tell apart, so bots and new players get those
   const BOTS = ['Penny', 'Rex', 'Mabel', 'Otto', 'Ivy', 'Duke', 'Juno'];
   const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
   const ss = { get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { } } };
   const rid = n => { const a = 'abcdefghijkmnpqrstuvwxyz23456789'; let s = ''; for (let i = 0; i < n; i++) s += a[Math.random() * a.length | 0]; return s; };
-  const hsl = h => 'hsl(' + (h | 0) + ' 72% 52%)';
+  const hsl = h => COLORS.css(h);
   const money = v => '$' + v + 'M';
   // Name and chat filter (App Store guideline 1.2). Words are checked one at a time so real names that only contain
   // a bad word (Hancock, Dickens, Grapefruit, Scunthorpe) stay as they are. Roots that are never part of a normal
@@ -54,9 +54,9 @@
   })();
   if (myPid === ls.get('de-pid')) { const beat = () => ls.set('de-pid-live', JSON.stringify({ id: myPid, t: Date.now() })); beat(); setInterval(beat, 1500); addEventListener('pagehide', () => ls.set('de-pid-live', '')); }
   let myName = ls.get('de-name') || '';
-  let myHue = +(ls.get('de-hue') || HUES[Math.random() * HUES.length | 0]);
-  let myAv = ls.get('de-av') != null ? +ls.get('de-av') : (Math.random() * 5 | 0);
-  const avImg = i => { const t = window.AV ? AV.thumbnails() : []; return t[i | 0] || ''; };
+  let myHue = +(ls.get('de-hue') || HUES[Math.random() * 8 | 0]);
+  let myAv = ls.get('de-av') != null ? +ls.get('de-av') : (Math.random() * 10 | 0);
+  const avImg = i => window.AV ? AV.thumb(i | 0) : '';
   let S = null, mode = 'menu', code = null, botN = +(ls.get('de-bots') || 2), botLv = Math.max(0, Math.min(2, +(ls.get('de-lv') ?? 1) || 0));
   const LV_HINT = ['Plays fast and loose. Good for learning the cards.', 'Plans each play, pays smart and saves Nope! for big hits.', 'Plans whole turns, guards its properties, counts cards and hunts the leader.'];
   let lastLogN = 0, prevHand = new Set(), lastErrN = 0;
@@ -86,6 +86,7 @@
     play(k) {
       if (!this.on || !this.ctx) return;
       try {
+        if (SOUNDS.play(this.ctx, this.pack || LOADOUT.get('sounds'), k)) return;   // sounds.js; the classic pack is below
         switch (k) {
           case 'card': case 'prop': case 'move': this.noise(0.12, 0.35, 3000); break;
           case 'tap': this.tone(660, 0.06, 'triangle', 0.06); break;
@@ -151,7 +152,7 @@
       let pi = S.p.findIndex(x => x.id === pid);
       if (pi < 0 && S.ph === 'lobby' && pr.name && !pr.st && !kicked.has(pid) && (!S.qp || S.qp.ids.includes(pid))) { if (DE.addPlayer(S, pid, cleanName(pr.name), pr.hue, 0, pr.av)) { pi = S.p.length - 1; changed = true; } }
       if (pi >= 0 && S.ph === 'lobby') { const P = S.p[pi]; const nm = cleanName(pr.name); if (P.n !== nm || P.hu !== (pr.hue | 0)) { P.n = nm; P.hu = pr.hue | 0; changed = true; } if (pr.av != null && (pr.av | 0) !== P.av && P.reqAv !== (pr.av | 0)) { P.reqAv = pr.av | 0; const a = DE.freeAvatar(S, pr.av, P); if (a !== P.av) { P.av = a; } changed = true; } }
-      if (pi >= 0 && S.ph === 'lobby' && pr.lo && typeof pr.lo === 'object') { const P = S.p[pi], dc = LOADOUT.clean('dice', pr.lo.dc), vs = LOADOUT.clean('victory', pr.lo.vs), ac = LOADOUT.cleanAc(pr.lo.ac), np = LOADOUT.clean('nameplate', pr.lo.np); if (P.dc !== dc || P.vs !== vs || String(P.ac) !== String(ac) || P.np !== np) { P.dc = dc; P.vs = vs; P.ac = ac; P.np = np; changed = true; } }
+      if (pi >= 0 && S.ph === 'lobby' && pr.lo && typeof pr.lo === 'object') { const P = S.p[pi], lo = LOADOUT.cleanSeat(pr.lo); Object.keys(lo).forEach(k => { if (String(P[k]) !== String(lo[k])) { P[k] = lo[k]; changed = true; } }); }
       if (pi >= 0 && S.p[pi].away) { S.p[pi].away = 0; changed = true; }
       const acts = Array.isArray(pr.act) ? pr.act : [];
       for (const a of acts) {
@@ -397,7 +398,6 @@
   // ---------------- chat ----------------
   // Messages ride in each player's presence (the last few, numbered), so they go through the same
   // end-to-end encrypted room messages as moves, and a dropped relay packet is resent by the next heartbeat.
-  const QUICK = ['Hi! 👋', 'Good luck!', 'Nice move!', 'Nooo!', 'Thanks!', 'Oops!', 'Hurry up! ⏳', 'Well played', 'Good game!'];
   const EMO = ['😂', '😮', '😏', '😡', '😭', '👍', '🔥', '🤑', '🙏', '👏'];
   const BOTSAY = ['😂', 'Not so fast!', 'We’ll see about that 😏', 'Good luck!', '👍', 'Nice try!', 'Hmm… 🤔', '🔥', 'My deal now!'];
   const isEmo = t => /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️|\s){1,8}$/u.test(t) && !/^[\d#*\s]+$/.test(t);
@@ -547,7 +547,7 @@
     if (mode !== 'local' || !S || S.ph !== 'play' || Date.now() - EM.botLast < 7000) return;
     const bots = S.p.map((P, i) => i).filter(i => S.p[i].bot && i !== not); if (!bots.length) return;
     const pi = bots[Math.random() * bots.length | 0]; EM.botLast = Date.now();
-    setTimeout(() => { if (mode === 'local' && S && S.p[pi]) playEmote(pi, id || LOADOUT.ITEMS.emote[Math.random() * 5 | 0].id, false); }, 700 + Math.random() * 900);
+    setTimeout(() => { if (mode === 'local' && S && S.p[pi]) playEmote(pi, id || LOADOUT.random('emote'), false); }, 700 + Math.random() * 900);
   }
   function botEmoteFor(e) {
     if (mode !== 'local' || !S) return; const P = S.p[e.p]; if (!P) return;
@@ -650,8 +650,9 @@
       return false;
     }
   }
+  const fillQuick = () => { $('#chQuick').innerHTML = QUICKCHAT.lines(LOADOUT.get('quickchat')).map(q => `<button type="button">${esc(q)}</button>`).join(''); };
   function setupChat() {
-    $('#chQuick').innerHTML = QUICK.map(q => `<button type="button">${esc(q)}</button>`).join('');
+    fillQuick();
     $('#chEmo').innerHTML = EMO.map(q => `<button type="button" aria-label="Send ${q}">${q}</button>`).join('');
     const quick = e => { const b = e.target.closest('button'); if (b) chatSend(b.textContent); };
     $('#chQuick').onclick = quick; $('#chEmo').onclick = quick;
@@ -949,12 +950,13 @@
       if (this.seen.size >= this.TIPS.length) this.on = false;
     },
   };
+  // the host's table and skyline for everyone in the room; your own on the title screen
+  function showRoom() { const own = mode === 'menu' || !S; if (SCENE.setTable) SCENE.setTable(own ? LOADOUT.get('table') : S.tb || 'default'); if (SCENE.setSkyline) SCENE.setSkyline(own ? LOADOUT.get('skyline') : S.sk || 'default'); }
   function render(prev) {
     const me = seat();
     const inGame = S && S.ph !== 'lobby';
     $('#menu').style.display = mode === 'menu' ? 'block' : 'none'; SCENE.setMenu && SCENE.setMenu(mode === 'menu');
-    // the host's table for everyone in the room; your own on the title screen
-    if (SCENE.setTable) SCENE.setTable(mode === 'menu' || !S ? LOADOUT.get('table') : (S.tb || 'default'));
+    showRoom();
     // leaving the title screen closes its tabs; coming back shows Play
     if (window.STATS && S && me >= 0) { try { STATS.track(S, me, { local: mode === 'local', fc: peerFc }); } catch (e) { console.warn('stats', e); } }
     if (mode !== 'menu' && window.PROFILE && PROFILE.isOpen()) PROFILE.close();
@@ -988,7 +990,7 @@
       HIST.push({ m: e.m, hue: P ? P.hu : null }); if (HIST.length > 60) HIST.shift();
       if (e.k !== 'turn' && e.k !== 'shuf') { if (e.k === 'dice' || e.k === 'first' || e.k === 'tie') setTimeout(() => ticker(e.m, P ? P.hu : null), 1300); else ticker(e.m, P ? P.hu : null); }
       SCENE.focus(e.p, e.k); SND.play(e.k === 'turn' ? (e.p === me ? 'turn' : 'draw') : e.k);
-      if (e.k === 'set') { SCENE.burst(e.p, COL[e.x] && COL[e.x].hex); if (e.p === me) banner('Set complete!', COL[e.x].n + ' · ' + fullColors(S.p[me]).length + ' of 3'); }
+      if (e.k === 'set') { SCENE.celebrate(e.p, COL[e.x] && COL[e.x].hex); if (e.p === me) banner('Set complete!', COL[e.x].n + ' · ' + fullColors(S.p[me]).length + ' of 3'); }
       if (e.k === 'paid' && e.x >= 0 && e.m.includes(' pays ')) SCENE.coins(e.p, e.x, 6);
       if (e.k === 'turn' && e.p === me && !justFirst) banner('Your turn!', 'Play up to 3 cards');
       justFirst = e.k === 'first';
@@ -1006,7 +1008,7 @@
       if (e.k === 'dice') { SCENE.rollDie(e.p, e.x); if (e.p === me) rolling = false; }
       if (e.k === 'tie') setTimeout(() => banner('Tie!', 'Tied players roll again'), 1300);
       if (e.k === 'first') { setTimeout(() => banner((P ? (e.p === me ? 'You go' : P.n + ' goes') : '') + ' first!', 'Rolled a ' + e.x), 1400); SCENE.clearDice(3.2); }
-      if (e.k === 'win') { SCENE.burst(e.p, null, 120); SCENE.burst(-1, null, 220); SND.play('win'); }
+      if (e.k === 'win') { SCENE.celebrate(e.p, null, true); SCENE.burst(-1, null, 220); SND.play('win'); }
     });
   }
   function renderChips() {
@@ -1029,7 +1031,7 @@
     let k = 0;
     el.innerHTML = ids.map((id, i) => {
       const off = i - (n - 1) / 2; const isNew = !prevHand.has(id);
-      return `<button class="hc ${isNew ? 'new' : ''} ${live ? 'live' : ''}" data-id="${id}" aria-label="${esc(cardName(id))}" style="--cw:${cw}px;--ov:${ov}px;--r:${(off * 2.2).toFixed(1)}deg;--y:${(Math.abs(off) ** 2 * 0.7).toFixed(1)}px;background-image:url(${ART.faceURL(id)});${isNew ? 'animation-delay:' + (0.35 + (k++) * 0.09) + 's' : ''}"></button>`;
+      return `<button class="hc ${P.fn && P.fn !== 'default' ? 'foil' : ''} ${isNew ? 'new' : ''} ${live ? 'live' : ''}" data-id="${id}" aria-label="${esc(cardName(id))}" style="--cw:${cw}px;--ov:${ov}px;--r:${(off * 2.2).toFixed(1)}deg;--y:${(Math.abs(off) ** 2 * 0.7).toFixed(1)}px;background-image:url(${FINISH.shot(id, P.fn)});${isNew ? 'animation-delay:' + (0.35 + (k++) * 0.09) + 's' : ''}"></button>`;
     }).join('');
     prevHand = new Set(ids);
   }
@@ -1177,8 +1179,10 @@
       taken: () => { const t = new Set(); if (S && S.ph === 'lobby' && mode !== 'menu') S.p.forEach(P => { if (P.id !== myPid) t.add(P.av | 0); }); return t; },
       inLobby: () => mode !== 'menu',
       close: () => setProf(false),
-      changed: k => { applyLoadout(); syncMe(); ls.set('de-loadout-at', String(Date.now())); backupSoon(); },
-      avImg, hsl, HUES, tap: () => SND.play('tap'), sound: k => SND.play(k), toast: m => toast(m),
+      changed: k => { if (k === 'quickchat' || k === 'all') fillQuick(); applyLoadout(); syncMe(); ls.set('de-loadout-at', String(Date.now())); backupSoon(); },
+      avImg, hsl, HUES, tap: () => SND.play('tap'), sound: k => SND.play(k),
+      // hear a pack before equipping it
+      trySound(pack, k) { SND.ensure(); const was = SND.pack; SND.pack = pack; SND.play(k); SND.pack = was; }, toast: m => toast(m),
     });
     if (window.PROFILE) PROFILE.init({
       avImg, hsl, tap: () => SND.play('tap'), toast: m => toast(m), pick: o => pick(o),
@@ -1350,7 +1354,7 @@
   }
   // the room hears about loadout changes: the host writes them into the game, a guest sends them in presence
   function applyLoadout() {
-    if (!S || mode === 'menu') { if (SCENE.setTable) SCENE.setTable(LOADOUT.get('table')); syncMe(); return; }
+    if (!S || mode === 'menu') { showRoom(); syncMe(); return; }
     const P = S.p.find(x => x.id === myPid);
     if (mode === 'local' || mode === 'host') {
       if (P && S.ph === 'lobby') { P.av = DE.freeAvatar(S, myAv, P); P.n = cleanName(myName); P.hu = myHue; }
@@ -1358,10 +1362,10 @@
       if (mode === 'host' || S.ph === 'lobby') commit(); else render();
     } else if (mode === 'client') setPres({ name: myName, hue: myHue, av: myAv, lo: myLo() });
   }
-  const myLo = () => { const w = LOADOUT.wire(); return { dc: w.dc, vs: w.vs, ac: w.ac, np: w.np }; };
-  function dressMe(P) { const w = LOADOUT.wire(); P.dc = w.dc; P.vs = w.vs; P.ac = w.ac; P.np = w.np; if (isHost()) S.tb = w.tb; }
+  const myLo = () => LOADOUT.seat();
+  function dressMe(P) { Object.assign(P, LOADOUT.seat()); if (isHost()) Object.assign(S, LOADOUT.room()); }
   // bots get a random look so practice games show off the cosmetics
-  function dressBot(P) { P.dc = LOADOUT.random('dice'); P.vs = LOADOUT.random('victory'); P.np = Math.random() < .7 ? LOADOUT.random('nameplate') : 'default'; P.ac = LOADOUT.ACC.map(k => Math.random() < .55 ? LOADOUT.random(k) : 'none'); }
+  function dressBot(P) { Object.assign(P, LOADOUT.botSeat()); }
   const sentInv = new Set();      // friends invited to the current room
   const APPLE_LOGO = '<svg viewBox="0 0 17 20" aria-hidden="true"><path d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9C3.6 4.8 1.9 5.8 1 7.4c-1.9 3.3-.5 8.1 1.3 10.8.9 1.3 2 2.7 3.4 2.7 1.3-.1 1.9-.9 3.5-.9s2.1.9 3.5.8c1.4 0 2.4-1.3 3.2-2.6 1-1.5 1.4-2.9 1.4-3-.1 0-2.8-1-2.8-4.2zM11.6 3c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg>';
   const fmtCode = c => c ? c.slice(0, 3) + ' ' + c.slice(3) : '';
@@ -1584,7 +1588,7 @@
   const PRAC_SEATS = [[29, 15], [71, 15], [11, 56], [89, 56]];
   let crew = [], seated = new Set();
   function newCrew() {
-    const names = DE.shuffle(BOTS.slice()), hues = DE.shuffle(HUES.filter(h => h !== myHue));
+    const names = DE.shuffle(BOTS.slice()), hues = DE.shuffle(HUES.slice(0, 8).filter(h => h !== myHue));
     return DE.shuffle(AV.LIST.map((_, i) => i).filter(i => i !== myAv)).slice(0, 4).map((av, i) => ({ n: names[i], hu: hues[i], av }));
   }
   function setPrac(on) {
@@ -1753,12 +1757,12 @@
   (async () => {
     $('#loadmsg').textContent = 'Loading fonts';
     try { await Promise.race([Promise.all([document.fonts.load('40px "Lilita One"'), document.fonts.load('700 16px "Nunito"'), document.fonts.load('800 16px "Nunito"')]), new Promise(r => setTimeout(r, 3500))]); } catch (e) { }
-    ART.reset();
+    ART.reset(); CARDBACKS.reprint(); FINISH.reprint();
     $('#loadmsg').textContent = 'Building the city';
     try { SCENE.init($('#stage')); }
     catch (e) {
       console.warn('3D unavailable', e);
-      window.SCENE = { layout() { }, focus() { }, setFocus() { }, setAuto() { }, burst() { }, coins() { }, react() { }, rollDie() { }, clearDice() { }, setMenu() { }, auto: false };
+      window.SCENE = { layout() { }, focus() { }, setFocus() { }, setAuto() { }, burst() { }, coins() { }, react() { }, rollDie() { }, clearDice() { }, setMenu() { }, celebrate() { }, auto: false };
       document.body.style.background = 'radial-gradient(circle at 50% 40%,#1f7a52,#0b2230)';
     }
     $('#loading').remove();

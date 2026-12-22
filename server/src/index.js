@@ -275,7 +275,7 @@ export class Game extends DurableObject {
       b.seats.slice(0, 5).forEach(x => {
         if (!DE.addPlayer(S, x.pid, cleanName(x.name), cleanHue(x.hue), 0, cleanAv(x.av))) return;
         const P = S.p[S.p.length - 1], lo = x.lo || {};
-        ['dc', 'vs', 'np'].forEach(k => { if (typeof lo[k] === 'string' && lo[k].length < 40) P[k] = lo[k]; });
+        ['dc', 'vs', 'np', 'rx', 'cl', 'bl', 'cb', 'fn'].forEach(k => { if (typeof lo[k] === 'string' && lo[k].length < 40) P[k] = lo[k]; });
         if (Array.isArray(lo.ac)) P.ac = lo.ac.slice(0, 6).map(v => String(v).slice(0, 40));
         P.away = 1; P.awayAt = Date.now();
       });

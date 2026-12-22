@@ -3,9 +3,9 @@
 // usage: npm i --no-save three@0.158.0 esbuild && node scripts/build-three.mjs
 // After adding a new THREE.X to the game, add X to USED below and rebuild (npm run check:three lists anything missing).
 import { writeFileSync } from 'node:fs';
-export const USED = ['ACESFilmicToneMapping', 'AdditiveBlending', 'Box3', 'BoxGeometry', 'BufferGeometry', 'CanvasTexture', 'CapsuleGeometry', 'CatmullRomCurve3',
-  'CircleGeometry', 'Clock', 'Color', 'ConeGeometry', 'CylinderGeometry', 'DirectionalLight', 'DoubleSide', 'ExtrudeGeometry', 'Float32BufferAttribute', 'Fog',
-  'Group', 'HemisphereLight', 'InstancedMesh', 'Matrix4', 'Mesh', 'MeshBasicMaterial', 'MeshPhysicalMaterial', 'MeshStandardMaterial', 'NearestFilter',
+export const USED = ['ACESFilmicToneMapping', 'AdditiveBlending', 'BackSide', 'Box3', 'BoxGeometry', 'BufferAttribute', 'BufferGeometry', 'CanvasTexture', 'CapsuleGeometry', 'CatmullRomCurve3',
+  'CircleGeometry', 'Clock', 'Color', 'ConeGeometry', 'CylinderGeometry', 'DirectionalLight', 'DodecahedronGeometry', 'DoubleSide', 'EquirectangularReflectionMapping', 'ExtrudeGeometry', 'Float32BufferAttribute', 'Fog',
+  'Group', 'HemisphereLight', 'IcosahedronGeometry', 'InstancedMesh', 'LatheGeometry', 'Matrix3', 'Matrix4', 'Mesh', 'MeshBasicMaterial', 'MeshPhysicalMaterial', 'MeshStandardMaterial', 'NearestFilter', 'Object3D', 'OctahedronGeometry',
   'PCFSoftShadowMap', 'PMREMGenerator', 'Path', 'PerspectiveCamera', 'PlaneGeometry', 'PointLight', 'Points', 'PointsMaterial', 'Quaternion', 'RepeatWrapping',
   'RingGeometry', 'SRGBColorSpace', 'Scene', 'Shape', 'ShapeGeometry', 'SphereGeometry', 'Sprite', 'SpriteMaterial', 'TorusGeometry', 'TubeGeometry', 'Vector2',
   'Vector3', 'WebGLRenderTarget', 'WebGLRenderer', 'MathUtils', 'REVISION'];

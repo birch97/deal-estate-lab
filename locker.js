@@ -1,6 +1,6 @@
 /* Deal Estate — the Locker: one home for everything a player can wear, do and bring to the table.
    A live 3D stage on top, then slot tiles by section. Tapping a slot opens its picker: a big preview, a grid of
-   items, and Equip. Planned kinds show as "coming soon" slots. app.js owns the player (name, color, avatar) and
+   items, and Equip. Small pictures are drawn one at a time as they scroll into view. app.js owns the player (name, color, avatar) and
    the room; it passes hooks in LOCKER.init and hears about every change through hooks.changed(kind). */
 (function () {
   'use strict';
@@ -14,7 +14,7 @@
   // ---------------- 3D stage ----------------
   let R = null, cv = null, sc = null, cam = null, raf = 0, clock = null;
   const ST = { mode: 'avatar', av: -1, avObj: null, table: '', tableObj: null, spin: 0, dice: 'ivory', die: null, dieT: -9, emote: null, emoteT: -99, hue: 0, host: null };
-  let ped = null, pedRing = null, avG = null, tblG = null, cards = null, plate = null;
+  let ped = null, pedRing = null, avG = null, tblG = null, cards = null, plate = null, held = null, deckM = null, edgeM = null, cardIds = [];
   function ensure() {
     if (R) return true;
     try {
@@ -25,8 +25,8 @@
     } catch (e) { console.warn('locker stage', e); R = null; return false; }
     clock = new T.Clock();
     sc = new T.Scene();
-    sc.add(new T.HemisphereLight('#cfe0ff', '#2a1a10', 1.0));
-    const key = new T.DirectionalLight('#fff1d6', 2.0); key.position.set(3, 8, 6); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -6, right: 6, top: 7, bottom: -4, near: .5, far: 30 }); sc.add(key);
+    ST.hemi = new T.HemisphereLight('#cfe0ff', '#2a1a10', 1.0); sc.add(ST.hemi);
+    const key = new T.DirectionalLight('#fff1d6', 2.0); key.position.set(3, 8, 6); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -6, right: 6, top: 7, bottom: -4, near: .5, far: 30 }); sc.add(key); ST.key = key;
     const warm = new T.PointLight('#ffb35c', 14, 22, 2); warm.position.set(0, 5, 0); sc.add(warm); ST.warm = warm;
     cam = new T.PerspectiveCamera(34, 1, .1, 120);
     ped = new T.Group();
@@ -36,21 +36,31 @@
     sc.add(ped);
     avG = new T.Group(); sc.add(avG);
     tblG = new T.Group(); sc.add(tblG);
-    // a few cards to sit on the table previews
-    cards = new T.Group(); const D = window.DE.D;
+    // a few cards to sit on the table previews, and three to hold up when choosing a back or a finish
+    cards = new T.Group(); held = new T.Group(); sc.add(held); const D = window.DE.D;
     const pick = [D.findIndex(d => d.t === 'p' && d.c === 'db'), D.findIndex(d => d.t === 'm' && d.v === 10), D.findIndex(d => d.t === 'p' && d.c === 'rd'), D.findIndex(d => d.a === 'brk'), D.findIndex(d => d.t === 'p' && d.c === 'gr'), D.findIndex(d => d.t === 'm' && d.v === 5), D.findIndex(d => d.t === 'w' && d.multi)].map(i => i < 0 ? 0 : i);
-    const geo = new T.BoxGeometry(1, 1.4, .012), edge = new T.MeshStandardMaterial({ color: '#efe8d8' }), back = new T.MeshStandardMaterial({ map: tex(window.ART.backCanvas()) });
-    pick.forEach((id, i) => { const m = new T.Mesh(geo, [edge, edge, edge, edge, new T.MeshStandardMaterial({ map: tex(window.ART.faceCanvas(id, 1)), roughness: .5 }), back]); m.castShadow = true; m.rotation.set(-Math.PI / 2, 0, 0); const o = i - 3; m.position.set(o * 1.15, .02 + i * .002, 2.6 + Math.abs(o) * .18); m.rotation.z = -o * .08; cards.add(m); });
-    const deck = new T.Mesh(new T.BoxGeometry(1, 1.4, .3), [edge, edge, edge, edge, back, back]); deck.rotation.x = -Math.PI / 2; deck.position.set(-.7, .15, -.2); cards.add(deck);
+    const geo = new T.BoxGeometry(1, 1.4, .012); cardIds = pick; edgeM = new T.MeshStandardMaterial({ color: '#efe8d8' });
+    pick.forEach((id, i) => { const m = new T.Mesh(geo, edgeM); m.castShadow = true; m.rotation.set(-Math.PI / 2, 0, 0); const o = i - 3; m.position.set(o * 1.15, .02 + i * .002, 2.6 + Math.abs(o) * .18); m.rotation.z = -o * .08; cards.add(m); });
+    [2, 3, 1].forEach((k, i) => { const m = new T.Mesh(geo, edgeM); m.castShadow = true; m.userData.i = k; m.position.set((i - 1) * 1.25, 1.35, (i === 1 ? .5 : 0)); held.add(m); });
+    deckM = new T.Mesh(new T.BoxGeometry(1, 1.4, .3), edgeM); deckM.rotation.x = -Math.PI / 2; deckM.position.set(-.7, .15, -.2); cards.add(deckM);
     cv.addEventListener('pointerdown', e => { const x0 = e.clientX; let last = x0; const mv = ev => { ST.spin += (ev.clientX - last) * .012; last = ev.clientX; }; const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); }; addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up); });
     return true;
   }
+  // the preview cards in a back and a finish
+  const faces = {}; let skinned = '';
+  function skinCards(back, finish) {
+    if (skinned === back + '|' + finish) return; skinned = back + '|' + finish; const b = CARDBACKS.mat(back);
+    const dress = (m, id) => { const f = faces[id] || (faces[id] = new T.MeshStandardMaterial({ map: tex(ART.faceCanvas(id, 1)), roughness: .5 })); m.material = [edgeM, edgeM, edgeM, edgeM, FINISH.mat(f, 'lk' + id, finish), b]; };
+    cardIds.forEach((id, i) => dress(cards.children[i], id)); held.children.forEach(m => dress(m, cardIds[m.userData.i])); deckM.material = [edgeM, edgeM, edgeM, edgeM, b, b];
+  }
+  // one thing on show that is neither a player nor a table: a skyline, a pair of buildings
+  function setProp(key, make) { if (ST.propKey === key) return; if (ST.prop) { sc.remove(ST.prop.group); KIT.dispose(ST.prop.group); ST.prop = null; } ST.propKey = key; if (key) { ST.prop = make(); sc.add(ST.prop.group); } sc.fog = ST.prop && ST.prop.fog || null; const p = ST.prop && ST.prop.hemi ? ST.prop : null; ST.hemi.color.set(p ? p.hemi[0] : '#cfe0ff'); ST.hemi.groundColor.set(p ? p.hemi[1] : '#2a1a10'); ST.hemi.intensity = p ? p.hemi[2] : 1; ST.key.color.set(p ? p.key[0] : '#fff1d6'); ST.key.intensity = p ? p.key[1] : 2; }
+  const showBuildings = id => () => { const g = new T.Group(), b = add => { const h = BUILDINGS.make(id, add); h.scale.setScalar(add ? 2.1 : 2.4); h.position.set(add ? .72 : -.72, 0, 0); h.rotation.y = add ? -.2 : .25; g.add(h); }; b(false); b(true); return { group: g, tick(t) { g.rotation.y = ST.spin + Math.sin(t * .5) * .35; } }; };
   function tex(c) { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; }
-  function disposeTree(o) { o.traverse(m => { if (m.geometry && !m.geometry.userData.keep) m.geometry.dispose(); }); }
   function setAvatar(i) {
     if (ST.av === i && ST.avObj) return;
     if (ST.avObj) { avG.remove(ST.avObj.root); ST.avObj.dispose(); }
-    ST.avObj = window.AV.make(i); ST.av = i; ST.avObj.root.traverse(m => { if (m.isMesh) m.castShadow = true; }); avG.add(ST.avObj.root); ST.emote = null;
+    ST.avObj = window.AV.make(i); ST.av = i; avG.add(ST.avObj.root); ST.emote = null;
   }
   // the nameplate floating over the avatar, as it looks at the table
   function setPlate(id, hue) {
@@ -60,10 +70,9 @@
     if (plate.material.map) plate.material.map.dispose();
     plate.material.map = tex(window.PLATES.canvas(id, { text: me.name || 'Player', col: H.hsl(hue) })); plate.material.needsUpdate = true; plate.userData.key = key;
   }
-  function plateURL(id) { const me = H.me(); return window.PLATES.canvas(id, { text: me.name || 'Player', col: H.hsl(me.hue) }).toDataURL('image/png'); }
   function setTableObj(id) {
     if (ST.table === id && ST.tableObj) return;
-    if (ST.tableObj) { tblG.remove(ST.tableObj.group); disposeTree(ST.tableObj.group); }
+    if (ST.tableObj) { tblG.remove(ST.tableObj.group); KIT.dispose(ST.tableObj.group); }
     ST.tableObj = TABLES.build(id, R.capabilities.getMaxAnisotropy()); ST.table = id; tblG.add(ST.tableObj.group); ST.warm.color.set(ST.tableObj.light);
   }
   // put the stage canvas into a container, in a mode
@@ -79,6 +88,9 @@
     ST.dice = o.dice || LO.get('dice');
     if (mode === 'plate') setPlate(o.plate || LO.get('nameplate'), o.hue != null ? o.hue : me.hue);
     if (plate) plate.visible = mode === 'plate';
+    skinCards(o.back || LO.get('cardback'), o.finish || LO.get('cardfinish'));
+    if (mode === 'sky') setProp('sky' + o.sky, () => SKYLINES.build(o.sky, true)); else if (mode === 'build') setProp('bl' + o.build, showBuildings(o.build)); else setProp('', null);
+    if (ST.cel) { ST.cel.stop(); ST.cel = null; } ST.celId = o.cel || null; ST.celT = -9; ST.rx = o.rx || null; ST.rxT = -9; ST.rxN = 0;
     if (mode === 'emote' && o.emote) { ST.emoteId = o.emote; ST.emoteT = -99; }
     if (mode !== 'emote') ST.emoteId = null;
     layoutStage(); resize();
@@ -86,18 +98,19 @@
   }
   function layoutStage() {
     const m = ST.mode, tg = ST.tableObj.group;
-    const showAv = m === 'avatar' || m === 'emote' || m === 'acc' || m === 'plate';
-    avG.visible = ped.visible = showAv; cards.visible = m === 'table';
+    const showAv = m === 'avatar' || m === 'emote' || m === 'acc' || m === 'plate' || m === 'react', small = showAv || m === 'build' || m === 'cards';
+    avG.visible = showAv; ped.visible = showAv || m === 'build'; cards.visible = m === 'table'; held.visible = m === 'cards';
     if (cards.parent !== tg) tg.add(cards);
-    if (showAv) { tg.position.set(0, -1.6, -9.5); tg.scale.setScalar(.75); }
+    if (small) { tg.position.set(0, -1.6, -9.5); tg.scale.setScalar(.75); }
     else { tg.position.set(0, 0, 0); tg.scale.setScalar(1); }
+    tg.visible = m !== 'cards'; ped.scale.setScalar(m === 'build' ? 1.15 : 1);
     if (ST.die) ST.die.visible = m === 'dice';
   }
-  function resize() { if (!ST.host) return; const w = ST.host.clientWidth || 300, h = ST.host.clientHeight || 300; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+  function resize() { if (!ST.host) return; const w = ST.host.clientWidth || 300, h = ST.host.clientHeight || 300; R.setSize(w, h, false); cam.aspect = w / h; if (ST.host.id === 'lkBig') cam.setViewOffset(w, h, 0, h * .09, w, h); else cam.clearViewOffset(); cam.updateProjectionMatrix(); }
   function playEmote(id) { if (!ST.avObj) return; ST.avObj.emote(id, clock.elapsedTime); }
   function rollStageDie(t) {
-    if (!ST.die) { ST.die = new T.Mesh(new T.BoxGeometry(.72, .72, .72), DICE.materials(ST.dice, R)); ST.die.castShadow = true; sc.add(ST.die); }
-    ST.die.material = DICE.materials(ST.dice, R); ST.dieT = t;
+    if (!ST.die) { ST.die = new T.Mesh(DICE.geometry(), DICE.materials(ST.dice)); ST.die.castShadow = true; sc.add(ST.die); }
+    ST.die.material = DICE.materials(ST.dice); ST.dieT = t;
     const v = 1 + (Math.random() * 6 | 0); ST.dieQ = faceUp(v).premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), (Math.random() - .5) * .8));
     ST.dieAxis = new T.Vector3(Math.random() - .5, .3, Math.random() - .5).normalize();
   }
@@ -107,19 +120,31 @@
     const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
     const w = ST.host.clientWidth, h = ST.host.clientHeight; if (Math.abs(cam.aspect - w / Math.max(h, 1)) > .01) resize();
     const m = ST.mode, A = ST.avObj;
-    if (ST.tableObj) ST.tableObj.tick(t);
-    if (m === 'avatar' || m === 'emote' || m === 'acc' || m === 'plate') {
+    if (ST.tableObj) ST.tableObj.tick(t); if (ST.prop) ST.prop.tick(t); FINISH.tick(t);
+    if (m === 'react' && A) { if (t - ST.rxT > 2.7) { A.react(['cheer', 'sad', 'wave'][ST.rxN++ % 3], t, ST.rx); ST.rxT = t; } }
+    if (m === 'react' || m === 'avatar' || m === 'emote' || m === 'acc' || m === 'plate') {
       const top = A ? A.top : 3;
       if (m === 'acc') { cam.position.set(0, top * .62 + 1.2, 8.4); cam.lookAt(0, top * .58 + .1, 0); }
-      else if (m === 'emote') { cam.position.set(1.8, top * .75 + 1.6, 8.8); cam.lookAt(0, top * .72 + .15, 0); }
+      else if (m === 'emote' || m === 'react') { cam.position.set(1.8, top * .75 + 1.6, 8.8); cam.lookAt(0, top * .72 + .15, 0); }
       else if (m === 'plate') { cam.position.set(0, top * .7 + 1.9, 12.6); cam.lookAt(0, top * .62 + .45, 0); if (plate) { plate.position.set(0, top + 1, 0); plate.scale.set(4.6, 1.15, 1); } }
       else { cam.position.set(0, top * .6 + 1.6, 11.8); cam.lookAt(0, top * .46 + .2, 0); }
-      avG.rotation.y = ST.spin + (m !== 'emote' ? Math.sin(t * .5) * .25 : 0);
+      avG.rotation.y = ST.spin + (m === 'acc' && ST.behind ? Math.PI * .86 : 0) + (m !== 'emote' && m !== 'react' ? Math.sin(t * .5) * .25 : 0);
       ST.tableObj.group.rotation.y = t * .05;
       if (m === 'emote' && ST.emoteId && A && !A.emoting && t - ST.emoteT > .7) { playEmote(ST.emoteId); ST.emoteT = t; }
       if (A) A.update(t, dt, false);
     } else if (m === 'table') {
       const a = Math.PI / 2 + ST.spin + t * .06; cam.position.set(Math.cos(a) * 14.5, 10.5, Math.sin(a) * 14.5); cam.lookAt(0, -.6, 0);
+    } else if (m === 'sky') {
+      const a = Math.PI / 2 + ST.spin + t * .1; cam.position.set(Math.cos(a) * 15, 4.6, Math.sin(a) * 15); cam.lookAt(0, 3.1, 0); ST.tableObj.group.rotation.y = 0;
+    } else if (m === 'build') {
+      cam.position.set(0, 2.5, 6.6); cam.lookAt(0, .95, 0);
+    } else if (m === 'cards') {
+      cam.position.set(0, 1.9, 5.1); cam.lookAt(0, 1.28, 0);
+      held.children.forEach((c, i) => { const q = t * .8 - i * .5; c.position.y = 1.35 + Math.sin(t * 1.3 + i) * .05; if (ST.flip) c.rotation.set(-.08, ST.spin + Math.PI + Math.sin(q) * .5, (1 - i) * .06); else c.rotation.set(-.08 + Math.sin(q * 1.3) * .12, ST.spin + Math.sin(q) * .45, (1 - i) * .06); });
+    } else if (m === 'celebrate') {
+      cam.position.set(0, 6.4, 12.4); cam.lookAt(0, 2.1, 0); ST.tableObj.group.rotation.y = 0;
+      if (ST.cel) { if (ST.cel.update(dt) === false) ST.cel = null; }
+      if (!ST.cel && t - ST.celT > 3.2) { ST.celT = t; ST.cel = CELEBRATE.play(ST.celId, sc, [0, .05, 1.4], '#38b8ff', false) || classic(); }
     } else if (m === 'dice') {
       cam.position.set(0, 3.0, 4.4); cam.lookAt(0, .5, .2);
       if (!ST.die || t - ST.dieT > 2.6) rollStageDie(t);
@@ -132,61 +157,74 @@
     R.render(sc, cam);
     raf = requestAnimationFrame(loop);
   }
-  // still pictures for tiles: render a scene into a target and read it back
-  const thumbs = {};
-  function snap(scene, camera, w, h) {
-    const rt = new T.WebGLRenderTarget(w, h, { samples: 4 }); rt.texture.colorSpace = T.SRGBColorSpace;
-    const px = new Uint8Array(w * h * 4);
-    R.setRenderTarget(rt); R.setClearColor(0x000000, 0); R.clear(); R.render(scene, camera); R.readRenderTargetPixels(rt, 0, 0, w, h, px); R.setRenderTarget(null);
-    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); const img = g.createImageData(w, h);
-    for (let y = 0; y < h; y++) img.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
-    g.putImageData(img, 0, 0); rt.dispose(); return c.toDataURL('image/png');
+  // the classic confetti, which scene.js throws by itself during a game
+  function classic() { const g = new T.Group(); g.position.set(0, .1, 1.4); sc.add(g); const e = FX.emit(g, { c: ['#38b8ff', '#f4c860', '#ffffff'], n: 70, up: 7, v: 3, g: 9, life: 2.2, size: .2, floor: .05 }); let t = 0; return { update(dt) { t += dt; if (t > e.end) { this.stop(); return false; } e.tick(t); return true; }, stop() { sc.remove(g); e.im.dispose(); } }; }
+
+  // ---------------- small pictures ----------------
+  // Each kind paints one item and gives back a picture address (or a promise of one). Kept for the session.
+  const thumbs = {}, perAv = k => k === 'emote' || k === 'fit' || k === 'reaction' || LO.ACC.includes(k);
+  const set3 = (bg, hemi, key) => { const s = new T.Scene(); if (bg) s.background = new T.Color(bg); s.add(new T.HemisphereLight('#ffffff', '#443322', hemi || 1.3)); const k = new T.DirectionalLight('#fff1d6', key || 2.2); k.position.set(2.5, 6, 5); s.add(k); const b = new T.DirectionalLight('#9fd4ff', .9); b.position.set(-4, 2, -3); s.add(b); return s; };
+  const camAt = (fov, asp, p, l) => { const c = new T.PerspectiveCamera(fov, asp, .1, 400); c.position.set(p[0], p[1], p[2]); c.lookAt(l[0], l[1], l[2]); return c; };
+  const JPG = 'image/jpeg', shoot = (s, c, w, h, type) => AV.snap(s, c, w, h, type);
+  const floor = s => { const f = new T.Mesh(new T.CircleGeometry(4, 40), KIT.mat('#1f7a52', { roughness: .95, noRim: 1 })); f.rotation.x = -Math.PI / 2; s.add(f); return f; };
+  function moving(id, act, key) {   // the player's avatar a moment into a move
+    const s = set3('#14324a', 1.1, 2), f = floor(s), a = AV.make(H.me().av); s.add(a.root); a.update(0, 0, false); const d = act(a); for (let t = 0; t <= key * d; t += 1 / 30) a.update(t, 1 / 30, false);
+    const u = shoot(s, camAt(40, 1, [1.1, a.top * .8 + 1, 6.6], [0, a.top * .72 + .2, 0]), 200, 200, JPG); a.dispose(); f.geometry.dispose(); return u;
   }
+  const glyphs = { default: 'house', arcade: 'heart', jazz: 'note', orchestra: 'crown', western: 'sun', space: 'star', jungle: 'leaf', kitchen: 'flame', spooky: 'skull', dojo: 'moon', disco: 'spark', musicbox: 'note', surf: 'sun', robot: 'key', choir: 'heart', aqua: 'fish', kazoo: 'note', castle: 'crown', lofi: 'cloud', sports: 'star', farm: 'paw', crystal: 'gem', heist: 'gem', tropical: 'flower', typewriter: 'house', wizard: 'spark' };
+  // a sleeve for a sound pack: its own two colors, a waveform and an icon
+  function sleeve(id, w, h, big) {
+    const i = Math.max(0, SOUNDS.LIST.findIndex(p => p.id === id)), hu = i * 47 % 360, c = KIT.canvas(w, h), g = c.getContext('2d'), q = g.createLinearGradient(0, 0, w, h), r = KIT.rnd(i + 3), u = Math.min(w, h); q.addColorStop(0, `hsl(${hu} 75% 46%)`); q.addColorStop(1, `hsl(${(hu + 60) % 360} 70% 22%)`); g.fillStyle = q; g.fillRect(0, 0, w, h);
+    const n = big ? 44 : 17; g.fillStyle = 'rgba(255,255,255,.26)'; for (let k = 0; k < n; k++) { const a = (.1 + .8 * Math.abs(Math.sin(k * (.5 + r() * .1) + i)) * (.5 + r() * .5)) * h * .8; g.beginPath(); g.roundRect((k + .22) * w / n, h * .46 - a / 2, w / n * .56, a, 4); g.fill(); }
+    if (big) return c;   // the buttons go on top
+    g.beginPath(); g.arc(w / 2, h * .44, u * .25, 0, 7); g.fillStyle = 'rgba(6,16,24,.82)'; g.fill(); KIT.icon(g, glyphs[id] || 'note', w / 2, h * .44, u * .3, `hsl(${(hu + 40) % 360} 95% 76%)`, 'rgba(6,16,24,.6)'); return c;
+  }
+  function bubbles(id) {   // a quick chat pack as two speech bubbles
+    const i = Math.max(0, QUICKCHAT.LIST.findIndex(p => p.id === id)), L = QUICKCHAT.LIST[i], hu = i * 59 % 360, c = KIT.canvas(220, 200), g = c.getContext('2d'), q = g.createLinearGradient(0, 0, 220, 200); q.addColorStop(0, `hsl(${hu} 60% 34%)`); q.addColorStop(1, `hsl(${(hu + 40) % 360} 60% 15%)`); g.fillStyle = q; g.fillRect(0, 0, 220, 200);
+    [[L.say[0], 14, 26, '#fffaf0', '#1d1a16'], [L.say[8], 206, 88, `hsl(${hu} 85% 72%)`, '#14100c']].forEach(([t, x, y, b, ink], k) => { let s = 24; do { g.font = '800 ' + --s + 'px Nunito, sans-serif'; } while (g.measureText(t).width > 164 && s > 12); const w = g.measureText(t).width + 26, X = k ? x - w : x; g.fillStyle = b; g.beginPath(); g.roundRect(X, y, w, 46, 16); g.fill(); g.beginPath(); g.moveTo(k ? x - 26 : x + 14, y + 42); g.lineTo(k ? x - 8 : x + 2, y + 60); g.lineTo(k ? x - 12 : x + 32, y + 42); g.fill(); g.fillStyle = ink; g.textBaseline = 'middle'; g.fillText(t, X + 13, y + 24); }); return c;
+  }
+  const RXT = { default: .5, cash: .55 };   // the moment that tells the story best
+  const PAINT = {
+    table(id) { const t = TABLES.build(id, 4), s = set3('', 1, 2), p = new T.PointLight(t.light, 14, 22, 2); p.position.set(0, 5, 0); s.add(p, t.group); t.tick(3.2); const u = shoot(s, camAt(34, 1.25, [0, 12.5, 17.4], [0, -.6, .4]), 300, 240); KIT.dispose(t.group); return u; },
+    skyline(id) { const k = SKYLINES.build(id, true), s = new T.Scene(), t = TABLES.build('default', 4); s.fog = k.fog; s.background = new T.Color(k.fog.color); s.add(new T.HemisphereLight(k.hemi[0], k.hemi[1], k.hemi[2] * 1.5)); const d = new T.DirectionalLight(k.key[0], k.key[1] * 1.3); d.position.set(6, 18, 8); s.add(d, k.group, t.group); k.tick(3.2); const u = shoot(s, camAt(50, 1.1, [0, 5.4, 17], [0, 1.9, -6]), 264, 240, JPG); KIT.dispose(k.group); KIT.dispose(t.group); return u; },
+    dice(id) { const s = set3('#0f2a3a'), f = floor(s), mk = (x, y, z, a, b) => { const m = new T.Mesh(DICE.geometry(), DICE.materials(id)); m.position.set(x, y, z); m.rotation.set(a, b, 0); s.add(m); }; f.position.y = -.5; mk(-.42, 0, 0, .5, .62); mk(.45, -.06, .15, .62 + Math.PI, -.5); const u = shoot(s, camAt(26, 1, [0, .8, 4.3], [0, -.02, 0]), 200, 200, JPG); f.geometry.dispose(); return u; },
+    buildings(id) { const s = set3('#14324a'), f = floor(s), a = BUILDINGS.make(id, false), b = BUILDINGS.make(id, true); a.position.x = -.36; b.position.x = .32; a.rotation.y = .35; b.rotation.y = -.25; s.add(a, b); const u = shoot(s, camAt(28, 1, [0, 1.15, 2.9], [0, .36, 0]), 220, 220, JPG); [a, b, f].forEach(KIT.dispose); return u; },
+    emote: id => moving(id, a => { a.emote(id, 0); return EMOTES.byId(id).d; }, EMOTES.byId(id).key || { rain: .62, clap: .43, nope: .24, mic: .56, sweat: .6 }[id] || .5),
+    reaction: id => moving(id, a => { a.react('cheer', 0, id); return 1.7; }, RXT[id] || .38),
+    celebration(id) { const s = set3('#0f2438', 1, 2), f = floor(s), k = id === 'default' ? null : CELEBRATE.play(id, s, [0, .02, 0], '#38b8ff', false); if (k) k.at(k.end * .45); else FX.emit(s, { c: ['#38b8ff', '#f4c860', '#ffffff'], n: 70, up: 7, v: 3, g: 9, life: 2.2, size: .2 }).tick(.6); const u = shoot(s, camAt(40, 1, [0, 3.4, 8.4], [0, 1.9, 0]), 200, 200, JPG); if (k) k.stop(); f.geometry.dispose(); return u; },
+    cardback: id => CARDBACKS.url(id), cardfinish: id => FINISH.shot(cardId('gr'), id), sounds: id => sleeve(id, 220, 200).toDataURL(JPG, .9), quickchat: id => bubbles(id).toDataURL('image/png'),
+    nameplate: id => { const me = H.me(); return PLATES.canvas(id, { text: me.name || 'Player', col: H.hsl(me.hue) }).toDataURL('image/png'); }, avatar: id => H.avImg(+id),
+    // painted win screens are one still frame; the older ones are live HTML (vsMini)
+    victory: id => VICTORY.loadFonts(id).then(() => { const d = document.createElement('div'); VICTORIES.mount(id, d, { name: H.me().name || 'Sam', me: false }, .6); return d.firstChild.toDataURL(JPG, .85); }),
+  };
+  const cardId = c => { const i = window.DE.D.findIndex(d => d.t === 'p' && d.c === c); return i < 0 ? 0 : i; };
+  // an accessory on the player's own avatar: one slot, or the whole fit ('fit', id = ACCESSORIES.key)
+  function paintFit(kind, id) {
+    const s = set3('', 1.5, 2.3), a = AV.make(H.me().av), A = a.def.acc; a.wear(kind === 'fit' ? LO.fit() : { [kind]: id }); a.root.rotation.y = kind === 'back' ? Math.PI - .5 : -.38; s.add(a.root); a.update(1.2, 0, false);
+    let cy = A.bust[0], size = A.bust[1] * 1.15;
+    if (kind === 'hat') { cy = A.bust[0] + A.bust[1] * .22; size = A.bust[1] * 1.5; } else if (kind === 'neck') { cy = A.neck.y + .25; size = Math.max(1.7, A.bust[1] * .95); } else if (kind === 'fit') { cy = (A.neck.y + A.hat.y) / 2 + .1; size = (A.hat.y - A.neck.y) + 1.9; } else if (kind === 'back') { cy = a.top * .52; size = a.top * 1.35; }
+    const d = size / (2 * Math.tan(15 * Math.PI / 180)), u = shoot(s, camAt(30, 1, [0, cy + size * .08, d], [0, cy, 0]), 220, 220); a.dispose(); return u;
+  }
+  const keyOf = (k, id) => { const me = H.me(); return k + ':' + id + (perAv(k) ? ':' + me.av : k === 'nameplate' || k === 'victory' ? ':' + (me.name || '') + (k === 'nameplate' ? me.hue : '') : ''); };
+  /** The picture of an item, at once. '' when it can't be drawn (yet). */
   function thumb(kind, id) {
-    const key = kind + ':' + id + (kind === 'emote' || kind === 'fit' || LO.ACC.includes(kind) ? ':' + H.me().av : '');
-    if (thumbs[key]) return thumbs[key];
-    if (!ensure()) return '';
-    let url = '';
-    try {
-      const mode = ST.mode, host = ST.host;
-      if (kind === 'table') {
-        const prevT = ST.table; setTableObj(id); ST.mode = 'table'; layoutStage();
-        const c2 = new T.PerspectiveCamera(34, 1.25, .1, 120); c2.position.set(0, 11.5, 14.2); c2.lookAt(0, -.4, 1.2);
-        avG.visible = ped.visible = false; if (ST.die) ST.die.visible = false;
-        url = snap(sc, c2, 320, 256);
-        setTableObj(prevT || LO.get('table'));
-        ST.mode = mode; layoutStage();
-      } else if (kind === 'dice') {
-        const s2 = new T.Scene(); s2.add(new T.HemisphereLight('#cfe0ff', '#2a1a10', 1.1)); const k = new T.DirectionalLight('#fff1d6', 2.2); k.position.set(2, 6, 4); s2.add(k);
-        const m = new T.Mesh(new T.BoxGeometry(1, 1, 1), DICE.materials(id, R)); m.rotation.set(.55, .7, 0); s2.add(m);
-        const fl = new T.Mesh(new T.CircleGeometry(3, 32), new T.MeshStandardMaterial({ color: '#155e3e', roughness: .95 })); fl.rotation.x = -Math.PI / 2; fl.position.y = -.85; s2.add(fl);
-        s2.background = new T.Color('#0f2a3a');
-        const c2 = new T.PerspectiveCamera(30, 1, .1, 50); c2.position.set(0, 1.2, 3.4); c2.lookAt(0, 0, 0);
-        url = snap(s2, c2, 200, 200); m.geometry.dispose(); fl.geometry.dispose(); fl.material.dispose();
-      } else if (kind === 'fit' || LO.ACC.includes(kind)) {
-        // an accessory on the player's own avatar: one slot (hat/face/neck), or the whole fit ('fit', id = ACCESSORIES.key)
-        const s2 = new T.Scene(); s2.add(new T.HemisphereLight('#ffffff', '#443322', 1.5)); const k = new T.DirectionalLight('#fff1d6', 2.3); k.position.set(2.5, 5, 6); s2.add(k); const rl = new T.DirectionalLight('#9fd4ff', .9); rl.position.set(-4, 2, -3); s2.add(rl);
-        const a = window.AV.make(H.me().av), A = a.def.acc;
-        a.wear(kind === 'fit' ? LO.fit() : { [kind]: id }); a.root.rotation.y = -.38; s2.add(a.root); a.update(0, 0, false);
-        let cy = A.bust[0], size = A.bust[1] * 1.15;
-        if (kind === 'hat') { cy = A.bust[0] + A.bust[1] * .22; size = A.bust[1] * 1.5; }
-        else if (kind === 'neck') { cy = A.neck.y + .25; size = Math.max(1.7, A.bust[1] * .95); }
-        else if (kind === 'fit') { cy = (A.neck.y + A.hat.y) / 2 + .1; size = (A.hat.y - A.neck.y) + 1.9; }
-        const c2 = new T.PerspectiveCamera(30, 1, .1, 80), d = size / (2 * Math.tan(15 * Math.PI / 180)); c2.position.set(0, cy + size * .08, d); c2.lookAt(0, cy, 0);
-        url = snap(s2, c2, 220, 220); a.dispose();
-      } else if (kind === 'emote') {
-        const E = EMOTES.byId(id); const key2 = { rain: .62, clap: .43, nope: .24, mic: .56, sweat: .6 }[id] || .5;
-        const s2 = new T.Scene(); s2.background = new T.Color('#14324a'); s2.add(new T.HemisphereLight('#ffffff', '#443322', 1.1)); const k = new T.DirectionalLight('#fff1d6', 2); k.position.set(3, 6, 5); s2.add(k);
-        const fl = new T.Mesh(new T.CircleGeometry(4, 40), new T.MeshStandardMaterial({ color: '#1f7a52', roughness: .95 })); fl.rotation.x = -Math.PI / 2; s2.add(fl);
-        const a = window.AV.make(H.me().av); s2.add(a.root); a.update(0, 0, false); a.emote(id, 0);
-        for (let t = 0; t <= key2 * E.d; t += 1 / 30) a.update(t, 1 / 30, false);
-        const top = a.top; const c2 = new T.PerspectiveCamera(40, 1, .1, 50); c2.position.set(1.1, top * .8 + 1.0, 6.6); c2.lookAt(0, top * .72 + .2, 0);
-        url = snap(s2, c2, 200, 200); a.dispose(); fl.geometry.dispose(); fl.material.dispose();
-      }
-      if (host) { ST.host = host; }
-    } catch (e) { console.warn('thumb', kind, id, e); url = ''; }
-    if (url) thumbs[key] = url;
-    return url;
+    const key = keyOf(kind, id); if (typeof thumbs[key] === 'string') return thumbs[key]; let u = '';
+    try { u = PAINT[kind] ? PAINT[kind](id) : paintFit(kind, id); } catch (e) { console.warn('thumb', kind, id, e); }
+    if (u && u.then) { const p = u; u = ''; if (!thumbs[key]) { thumbs[key] = p; p.then(v => { thumbs[key] = v; fill(key, v); }, () => { delete thumbs[key]; }); } } else if (u) thumbs[key] = u;
+    return u;
+  }
+  // tiles ask with data-th="kind:id"; they are drawn as they come near the screen, one per frame, so scrolling stays smooth
+  const queue = []; let pump = 0, eye = null;
+  const fill = (key, u) => root().querySelectorAll('img[data-th]').forEach(m => { if (m.dataset.key === key) { m.src = u; m.classList.add('ok'); m.removeAttribute('data-th'); } });
+  const pic = (k, id, cls) => { const key = keyOf(k, id), u = typeof thumbs[key] === 'string' ? thumbs[key] : ''; return `<img alt="" class="${cls || ''} ${u ? 'ok' : ''}" ${u ? `src="${u}"` : `data-th="${esc(k + ':' + id)}" data-key="${esc(key)}"`}>`; };
+  function work() {
+    pump = 0; const m = queue.shift(); if (!m) return;
+    if (m.isConnected && m.dataset.th && m.dataset.seen) { const i = m.dataset.th.indexOf(':'), u = thumb(m.dataset.th.slice(0, i), m.dataset.th.slice(i + 1)); if (u) fill(m.dataset.key, u); }
+    if (queue.length) pump = setTimeout(() => requestAnimationFrame(work), 12);
+  }
+  function watch(el) {
+    if (!eye) eye = new IntersectionObserver(L => L.forEach(e => { if (e.isIntersecting) { e.target.dataset.seen = 1; queue.push(e.target); eye.unobserve(e.target); if (!pump) pump = setTimeout(() => requestAnimationFrame(work), 30); } }), { root: null, rootMargin: '160px' });
+    el.querySelectorAll('img[data-th]').forEach(m => eye.observe(m));
   }
   function vsMini(id, w, h) {
     const k = w / 390, me = H.me();
@@ -209,101 +247,102 @@
     if (document.activeElement !== $('#iName')) $('#iName').value = me.name;
     const looks = LO.looks(), cur = LO.look();
     $('#lkLooks').innerHTML = looks.map((l, i) => `<button type="button" data-look="${i}" aria-pressed="${i === cur}">Look ${i + 1}</button>`).join('') + (looks.length < 3 ? '<button type="button" class="add" data-look="save">+ Save look</button>' : `<button type="button" class="add" data-look="save">${cur >= 0 ? 'Update look ' + (cur + 1) : 'Replace look 1'}</button>`);
-    const tile = (k) => {
-      const K = KN(k);
-      if (K.soon) return `<div class="lk-tile soon" aria-label="${esc(K.name)}, coming soon"><span class="hint">${esc(K.soon)}</span><span class="lab">${esc(K.name)}</span></div>`;
-      let art = '';
-      if (k === 'avatar') art = `<img alt="" src="${H.avImg(me.av)}" style="object-fit:contain;background:radial-gradient(circle at 50% 70%,#1d4a62,#0f2a3a)">`;
-      else if (k === 'color') art = `<span class="dots">${H.HUES.slice(0, 4).map(h => `<i style="background:${H.hsl(h)};${h === me.hue ? 'box-shadow:0 0 0 3px #fff' : ''}"></i>`).join('')}</span>`;
+    const tile = k => {
+      const K = KN(k); let art = '', sub = '';
+      if (k === 'color') { const L = COLORS.LIST; art = `<span class="lk-big1" style="background:${H.hsl(me.hue)}"></span>`; sub = COLORS.name(me.hue) || L[0].name; }
       else if (k === 'emote') { const n = LO.get('wheel').filter(Boolean).length; art = `<span class="ring" style="background:conic-gradient(var(--gold) ${n / 8 * 360}deg,rgba(255,255,255,.12) 0);"><span style="position:absolute;inset:16%;border-radius:50%;background:#0f2a3a;display:grid;place-items:center">${n}/8</span></span>`; }
-      else if (k === 'victory') art = '<span class="art" data-vsmini="' + esc(LO.get('victory')) + '"></span>';
-      else if (k === 'accessory') { const f = LO.fit(), n = LO.ACC.filter(s => f[s] !== 'none').length; art = `<img alt="" src="${thumb('fit', ACCESSORIES.key(f))}" style="background:radial-gradient(circle at 50% 62%,#1d4a62,#0f2a3a)"><span class="lk-cnt">${n}/3</span>`; }
-      else if (k === 'nameplate') art = `<img alt="" class="lk-plate" src="${plateURL(LO.get(k))}">`;
-      else art = `<img alt="" src="${thumb(k, LO.get(k))}">`;
-      const nw = k === 'accessory' ? LO.ACC.some(s => LO.kindNew(s)) : (k === 'emote' || k === 'victory' || k === 'table' || k === 'dice' || k === 'nameplate') && LO.kindNew(k);
-      return `<button type="button" class="lk-tile" data-kind="${k}" aria-label="${esc(K.name)}">${art}${nw ? '<span class="lk-new">NEW</span>' : ''}<span class="lab">${esc(K.name)}</span></button>`;
+      else if (k === 'victory' && !VICTORIES.has(LO.get(k))) art = '<span class="art" data-vsmini="' + esc(LO.get('victory')) + '"></span>';
+      else if (k === 'accessory') { const f = LO.fit(), n = LO.ACC.filter(s => f[s] !== 'none').length; art = pic('fit', ACCESSORIES.key(f)) + `<span class="lk-cnt">${n}/${LO.ACC.length}</span>`; }
+      else if (k === 'avatar') art = pic(k, me.av, 'fitin'); else art = pic(k, LO.get(k), CLS[k]);
+      const nw = k === 'accessory' ? LO.ACC.some(s => LO.kindNew(s)) : LO.kindNew(k), n = k === 'accessory' ? LO.ACC.reduce((t, a) => t + LO.ITEMS[a].length - 1, 0) : items(k).length;
+      return `<button type="button" class="lk-tile" data-kind="${k}" aria-label="${esc(K.name)}, ${n} to choose from">${art}${nw ? '<span class="lk-new">NEW</span>' : ''}<span class="lab">${esc(K.name)}<small>${esc(sub || n + ' styles')}</small></span></button>`;
     };
     $('#lkSecs').innerHTML = LO.SECS.map(S => { const ks = LO.KINDS.filter(k => k.sec === S.s); return `<section class="lk-sec"><h3>${esc(S.name)}<small>${esc(S.note)}</small></h3><div class="lk-tiles ${ks.length === 4 ? 'c4' : ''}">${ks.map(k => tile(k.k)).join('')}</div></section>`; }).join('');
-    fillMinis($('#lkSecs'));
+    fillMinis($('#lkSecs')); watch($('#lkSecs'));
     stage($('#lkStage'), 'avatar');
   }
   function fillMinis(el) { requestAnimationFrame(() => el.querySelectorAll('[data-vsmini]').forEach(a => { a.innerHTML = ''; a.appendChild(vsMini(a.dataset.vsmini, a.clientWidth || 100, a.clientHeight || 0)); })); }
-  const pickNote = { nameplate: 'The badge over your avatar with your name. Everyone at the table sees it.', avatar: 'Seen by everyone at the table.', color: 'Your seat ring, name tag and chat color.', table: 'Your table is used when you host. Guests see it too.', dice: 'Your dice, when you roll for first turn. Everyone sees them.', victory: 'Everyone in the room sees the winner’s screen.', accessory: 'Wear one of each, or None. Everyone at the table sees them.' };
+  // how a kind's picture sits in its tile
+  const CLS = { nameplate: 'lk-plate', cardback: 'lk-card', cardfinish: 'lk-card', avatar: 'fitin', victory: 'lk-vs' };
+  const pickNote = { nameplate: 'The badge over your avatar with your name. Everyone at the table sees it.', avatar: 'Seen by everyone at the table.', color: 'Your seat ring, name tag and chat color.', table: 'Your table is used when you host. Guests see it too.', skyline: 'The world around the table when you host. Guests see it too.', dice: 'Your dice, when you roll for first turn. Everyone sees them.', victory: 'Everyone in the room sees the winner’s screen.', accessory: 'Wear one of each, or None. Everyone at the table sees them.',
+    reaction: 'How your avatar cheers, sulks and waves by itself during the game.', celebration: 'Bursts out when you complete a set, and bigger when you win.', buildings: 'Your houses and hotels, on every set you finish.', cardback: 'The back of your cards. The deck wears the host’s.', cardfinish: 'Your cards in hand and on the table. The foil moves as the camera does.', sounds: 'Only you hear these.', quickchat: 'The one-tap lines in your chat panel.' };
   function items(k) {
-    const me = H.me();
     if (k === 'avatar') return window.AV.LIST.map((d, i) => ({ id: i, name: d.name, blurb: d.blurb }));
-    if (k === 'color') return H.HUES.map(h => ({ id: h, name: 'Color', blurb: '' }));
+    if (k === 'color') return COLORS.LIST.map(c => ({ id: c.id, name: c.name, blurb: 'Rings your seat and name tag' }));
     return LO.ITEMS[k];
   }
   const equipped = k => { const me = H.me(); return k === 'avatar' ? me.av : k === 'color' ? me.hue : LO.get(k); };
   function openPick(k) {
-    pick = k; sel = k === 'accessory' ? LO.fit() : equipped(k); wheelSel = -1; emoSel = null; if (k === 'accessory') accTab = 'hat'; show('pick'); renderPick();
+    pick = k; ST.flip = k === 'cardback'; sel = k === 'accessory' ? LO.fit() : equipped(k); wheelSel = -1; emoSel = null; if (k === 'accessory') accTab = 'hat'; show('pick'); renderPick();
   }
   function renderPick() {
     const k = pick, K = KN(k), P = $('#lkPick');
     if (k === 'emote') return renderWheel();
     if (k === 'accessory') return renderAcc();
     const list = items(k), taken = H.taken();
-    const it = list.find(i => i.id === sel) || list[0];
-    const tall = k === 'victory';
-    P.innerHTML = `<div class="lk-head"><button type="button" class="lk-back" data-act="back" aria-label="Back">‹</button><h2>${esc(K.name)}</h2></div>
-      <div class="lk-big" id="lkBig">${k === 'victory' ? '<button type="button" class="play" data-act="vsplay">▶ Play the full moment</button>' : ''}<div class="cap"><b>${esc(k === 'color' ? 'Seat color' : it.name)}</b><small>${esc(k === 'color' ? 'Rings your seat and name tag' : it.blurb || '')}</small></div></div>
+    const it = list.find(i => i.id === sel) || list[0], grid = { victory: 'tall', cardback: 'tall4', cardfinish: 'tall4', nameplate: 'wide', color: 'sws' }[k] || '';
+    const over = k === 'victory' ? '<button type="button" class="play" data-act="vsplay">▶ Full screen</button>' : k === 'cardback' || k === 'cardfinish' ? `<button type="button" class="play" data-act="flip">⟲ Show the ${ST.flip ? 'fronts' : 'backs'}</button>` : '';
+    P.innerHTML = `<div class="lk-head"><button type="button" class="lk-back" data-act="back" aria-label="Back">‹</button><h2>${esc(K.name)}</h2><span class="lk-n">${list.length} styles</span></div>
+      <div class="lk-big" id="lkBig">${over}<div class="cap"><b>${esc(it.name)}</b><small>${esc(it.blurb || '')}</small></div></div>
       <p class="lk-note">${esc(pickNote[k] || '')}</p>
-      <div class="lk-grid ${tall ? 'tall' : ''} ${k === 'nameplate' ? 'wide' : ''}">${list.map(i => cell(k, i, taken)).join('')}${k === 'table' || k === 'dice' || k === 'victory' || k === 'nameplate' ? '<div class="lk-cell next">Next drop</div>' : ''}</div>
-      ${lockBtn(k, sel) || `<button type="button" class="gold lk-eq" data-act="equip" ${sel === equipped(k) ? 'disabled' : ''}>${sel === equipped(k) ? 'Equipped' : 'Equip' + (k === 'victory' ? ' ' + esc(it.name) : '')}</button>`}`;
+      <div class="lk-grid ${grid}">${list.map(i => cell(k, i, taken)).join('')}</div>
+      ${lockBtn(k, sel) || `<button type="button" class="gold lk-eq" data-act="equip" ${sel === equipped(k) ? 'disabled' : ''}>${sel === equipped(k) ? 'Equipped' : 'Equip ' + esc(it.name)}</button>`}`;
     const big = $('#lkBig');
-    if (k === 'victory') { const a = document.createElement('div'); a.className = 'mini'; big.prepend(a); requestAnimationFrame(() => { const w = big.clientWidth, h = big.clientHeight; const m = vsMini(sel, w); const sk = m.firstChild; const scale = Math.min(w / 390, h / 600); sk.style.transform = `translate(${(w - 390 * scale) / 2}px,${(h - 844 * scale) / 2 + 60 * scale}px) scale(${scale})`; a.replaceWith(m); }); }
-    else if (k === 'table') stage(big, 'table', { table: sel });
-    else if (k === 'dice') stage(big, 'dice', { dice: sel });
-    else if (k === 'avatar') stage(big, 'avatar', { av: sel });
-    else if (k === 'color') stage(big, 'avatar', { hue: sel });
-    else if (k === 'nameplate') stage(big, 'plate', { plate: sel });
-    if (k === 'victory') fillMinis(P);
+    if (k === 'victory') vsBig(big);
+    else if (k === 'sounds') { big.classList.add('snd'); big.style.backgroundImage = 'url(' + sleeve(sel, 900, 480, true).toDataURL('image/jpeg', .85) + ')'; big.insertAdjacentHTML('afterbegin', '<div class="lk-try">' + [['card', 'Card'], ['bank', 'Money'], ['turn', 'Your turn'], ['no', 'Nope!'], ['stole', 'Steal'], ['set', 'Full set'], ['win', 'Win']].map(q => `<button type="button" data-try="${q[0]}">${q[1]}</button>`).join('') + '</div>'); ST.host = null; }
+    else if (k === 'quickchat') { big.classList.add('qch'); big.insertAdjacentHTML('afterbegin', '<div class="lk-says">' + QUICKCHAT.lines(sel).map(t => `<span>${esc(t)}</span>`).join('') + '</div>'); ST.host = null; }
+    else stage(big, { table: 'table', skyline: 'sky', dice: 'dice', buildings: 'build', reaction: 'react', celebration: 'celebrate', cardback: 'cards', cardfinish: 'cards', nameplate: 'plate' }[k] || 'avatar', { table: { table: sel }, skyline: { sky: sel }, dice: { dice: sel }, buildings: { build: sel }, reaction: { rx: sel }, celebration: { cel: sel }, cardback: { back: sel }, cardfinish: { finish: sel }, nameplate: { plate: sel }, avatar: { av: sel }, color: { hue: sel } }[k]);
+    fillMinis(P); watch(P);
+  }
+  // the big preview of a win screen: the real thing, playing, scaled down
+  function vsBig(big) {
+    if (VICTORIES.has(sel)) { const d = document.createElement('div'); d.className = 'lk-vsbig'; big.prepend(d); const me = H.me(), sk = VICTORY.build(sel, { name: me.name || 'Sam', me: false, sets: 3 }); if (sk) d.appendChild(sk); return; }
+    const a = document.createElement('div'); a.className = 'mini'; big.prepend(a);
+    requestAnimationFrame(() => { const w = big.clientWidth, h = big.clientHeight, m = vsMini(sel, w), sk = m.firstChild, scale = Math.min(w / 390, h / 600); sk.style.transform = `translate(${(w - 390 * scale) / 2}px,${(h - 844 * scale) / 2 + 60 * scale}px) scale(${scale})`; a.replaceWith(m); });
   }
   // a look still to be earned: say how, and how far along the player is
   function lockBtn(k, id) { const lk = LO.lockOf && id !== equipped(k) && LO.lockOf(k, id); return lk ? `<button type="button" class="lk-eq" disabled>🔒 ${esc(lk.goal)} · ${lk.have}/${lk.need}</button>` : ''; }
   function cell(k, i, taken) {
     const on = i.id === equipped(k), pr = i.id === sel, nw = LO.isNew(k, i.id);
     let art = '';
-    if (k === 'avatar') art = `<img alt="" src="${H.avImg(i.id)}" style="object-fit:contain">`;
-    else if (k === 'color') art = `<span class="sw" style="background:${H.hsl(i.id)}"></span>`;
-    else if (k === 'victory') art = `<span class="mini" data-vsmini="${esc(i.id)}"></span>`;
-    else if (k === 'nameplate') art = `<img alt="" class="lk-plate" src="${plateURL(i.id)}">`;
-    else art = `<img alt="" src="${thumb(k, i.id)}">`;
+    if (k === 'color') art = `<span class="sw" style="background:${H.hsl(i.id)}"></span>`;
+    else if (k === 'victory' && !VICTORIES.has(i.id)) art = `<span class="mini" data-vsmini="${esc(i.id)}"></span>`;
+    else art = pic(k, i.id, CLS[k]);
     const tk = k === 'avatar' && taken.has(i.id) && !on, lk = !on && LO.lockOf && LO.lockOf(k, i.id);
-    return `<button type="button" class="lk-cell ${tk ? 'taken' : ''} ${lk ? 'locked' : ''}" title="${lk ? esc(lk.goal) : ''}" data-id="${esc(String(i.id))}" aria-pressed="${pr}" aria-label="${esc(i.name)}${on ? ', equipped' : ''}">${art}${on ? '<span class="on">✓</span>' : ''}${lk ? '<span class="lk-lock" aria-hidden="true">🔒 ' + lk.have + '/' + lk.need + '</span>' : ''}${nw ? '<span class="lk-new">NEW</span>' : ''}${k === 'color' ? '' : `<span class="lab">${esc(i.name)}</span>`}</button>`;
+    return `<button type="button" class="lk-cell ${tk ? 'taken' : ''} ${lk ? 'locked' : ''}" title="${lk ? esc(lk.goal) : ''}" data-id="${esc(String(i.id))}" aria-pressed="${pr}" aria-label="${esc(i.name)}${on ? ', equipped' : ''}">${art}${on ? '<span class="on">✓</span>' : ''}${lk ? '<span class="lk-lock" aria-hidden="true">🔒 ' + lk.have + '/' + lk.need + '</span>' : ''}${nw ? '<span class="lk-new dot"></span>' : ''}<span class="lab">${esc(i.name)}</span></button>`;
   }
-  // accessories: one picker with a tab per slot (Hat, Eyewear, Neckwear); each slot has a None cell
-  const ACC_TABS = { hat: 'Hat', face: 'Eyewear', neck: 'Neckwear' };
+  // accessories: one picker with a tab per slot (Hat, Eyewear, Neckwear, Back); each slot has a None cell
+  const ACC_TABS = { hat: 'Hat', face: 'Eyewear', neck: 'Neckwear', back: 'Back' };
   const accSame = () => LO.ACC.every(s => sel[s] === LO.get(s));
   function renderAcc() {
     const P = $('#lkPick'), list = LO.ITEMS[accTab], cur = list.find(i => i.id === sel[accTab]) || list[0];
     const name = s => (LO.ITEMS[s].find(i => i.id === sel[s]) || LO.ITEMS[s][0]).name;
     P.innerHTML = `<div class="lk-head"><button type="button" class="lk-back" data-act="back" aria-label="Back">‹</button><h2>Accessory</h2></div>
-      <div class="lk-big" id="lkBig"><div class="cap"><b>${esc(cur.id === 'none' ? 'No ' + ACC_TABS[accTab].toLowerCase() : cur.name)}</b><small>${esc(cur.id === 'none' ? 'This slot stays empty' : cur.blurb)}</small></div></div>
+      <div class="lk-big" id="lkBig"><div class="cap"><b>${esc(cur.id === 'none' ? accTab === 'back' ? 'Nothing on your back' : 'No ' + ACC_TABS[accTab].toLowerCase() : cur.name)}</b><small>${esc(cur.id === 'none' ? 'This slot stays empty' : cur.blurb)}</small></div></div>
       <div class="lk-atabs" role="tablist">${LO.ACC.map(s => `<button type="button" role="tab" data-acctab="${s}" aria-selected="${s === accTab}">${ACC_TABS[s]}<small>${esc(name(s))}</small>${LO.kindNew(s) ? '<span class="lk-new">NEW</span>' : ''}</button>`).join('')}</div>
       <p class="lk-note">${esc(pickNote.accessory)}</p>
-      <div class="lk-grid">${list.map(i => accCell(i)).join('')}<div class="lk-cell next">Next drop</div></div>
+      <div class="lk-grid">${list.map(i => accCell(i)).join('')}</div>
       ${LO.ACC.map(s => sel[s] !== LO.get(s) ? lockBtnS(s, sel[s]) : '').find(Boolean) || `<button type="button" class="gold lk-eq" data-act="equip" ${accSame() ? 'disabled' : ''}>${accSame() ? 'Equipped' : 'Equip'}</button>`}`;
-    stage($('#lkBig'), 'acc', { fit: sel });
+    stage($('#lkBig'), 'acc', { fit: sel }); ST.behind = accTab === 'back'; watch(P);
   }
   function lockBtnS(s, id) { const lk = LO.lockOf && LO.lockOf(s, id); return lk ? `<button type="button" class="lk-eq" disabled>🔒 ${esc(lk.goal)} · ${lk.have}/${lk.need}</button>` : ''; }
   function accCell(i) {
     const on = i.id === LO.get(accTab), pr = i.id === sel[accTab], nw = LO.isNew(accTab, i.id), lk = !on && LO.lockOf && LO.lockOf(accTab, i.id);
-    const art = i.id === 'none' ? '<span class="lk-none" aria-hidden="true"></span>' : `<img alt="" src="${thumb(accTab, i.id)}">`;
-    return `<button type="button" class="lk-cell ${lk ? 'locked' : ''}" title="${lk ? esc(lk.goal) : ''}" data-id="${esc(i.id)}" aria-pressed="${pr}" aria-label="${esc(i.name)}${on ? ', equipped' : ''}${lk ? ', locked: ' + esc(lk.goal) : ''}">${art}${on ? '<span class="on">✓</span>' : ''}${lk ? '<span class="lk-lock" aria-hidden="true">🔒 ' + lk.have + '/' + lk.need + '</span>' : ''}${nw ? '<span class="lk-new">NEW</span>' : ''}<span class="lab">${esc(i.name)}</span></button>`;
+    const art = i.id === 'none' ? '<span class="lk-none" aria-hidden="true"></span>' : pic(accTab, i.id);
+    return `<button type="button" class="lk-cell ${lk ? 'locked' : ''}" title="${lk ? esc(lk.goal) : ''}" data-id="${esc(i.id)}" aria-pressed="${pr}" aria-label="${esc(i.name)}${on ? ', equipped' : ''}${lk ? ', locked: ' + esc(lk.goal) : ''}">${art}${on ? '<span class="on">✓</span>' : ''}${lk ? '<span class="lk-lock" aria-hidden="true">🔒 ' + lk.have + '/' + lk.need + '</span>' : ''}${nw ? '<span class="lk-new dot"></span>' : ''}<span class="lab">${esc(i.name)}</span></button>`;
   }
   function renderWheel() {
     const P = $('#lkPick'), w = LO.get('wheel');
     const pos = i => { const a = -Math.PI / 2 + i / 8 * Math.PI * 2; return `left:${50 + Math.cos(a) * 38}%;top:${50 + Math.sin(a) * 38}%`; };
     P.innerHTML = `<div class="lk-head"><button type="button" class="lk-back" data-act="back" aria-label="Back">‹</button><h2>Emote wheel</h2></div>
-      <div class="lk-wheel">${w.map((id, i) => `<button type="button" class="lk-slot ${id ? 'full' : ''}" data-slot="${i}" aria-pressed="${wheelSel === i}" aria-label="Slot ${i + 1}${id ? ', ' + esc(EMOTES.byId(id).name) : ', empty'}">${id ? `<img alt="" src="${thumb('emote', id)}">` : '+'}</button>`).join('')}
-        <div class="lk-hub" id="lkHub"><p id="lkHubP">${emoSel || (wheelSel >= 0 && w[wheelSel]) ? '' : 'Tap an emote, then a slot. Or drag it on.'}</p></div></div>
-      <div class="lk-emos"><h3>Your emotes<small>${wheelSel >= 0 && w[wheelSel] ? 'tap Remove to empty the slot' : 'drag onto a slot'}</small></h3>
-      <div class="lk-echips">${LO.ITEMS.emote.map(e => `<button type="button" class="lk-echip ${w.includes(e.id) ? 'inw' : ''}" data-emo="${e.id}" aria-pressed="${emoSel === e.id}"><img alt="" src="${thumb('emote', e.id)}">${esc(e.name)}${LO.isNew('emote', e.id) ? ' <span class="lk-new" style="position:static">NEW</span>' : ''}</button>`).join('')}<span class="lk-echip soon">More coming</span></div></div>
+      <div class="lk-wheel">${w.map((id, i) => `<button type="button" class="lk-slot ${id ? 'full' : ''}" data-slot="${i}" aria-pressed="${wheelSel === i}" aria-label="Slot ${i + 1}${id ? ', ' + esc(EMOTES.byId(id).name) : ', empty'}">${id ? pic('emote', id) : '+'}</button>`).join('')}
+        <div class="lk-hub" id="lkHub"><p id="lkHubP">${emoSel || (wheelSel >= 0 && w[wheelSel]) ? '' : 'Tap an emote, then a slot'}</p></div></div>
+      <div class="lk-emos"><h3>Your emotes<small>${wheelSel >= 0 && w[wheelSel] ? 'tap Remove to empty the slot' : LO.ITEMS.emote.length + ' to choose from'}</small></h3>
+      <div class="lk-echips">${LO.ITEMS.emote.map(e => `<button type="button" class="lk-echip ${w.includes(e.id) ? 'inw' : ''}" data-emo="${e.id}" aria-pressed="${emoSel === e.id}">${pic('emote', e.id)}<b>${esc(e.name)}</b>${LO.isNew('emote', e.id) ? '<span class="lk-new dot"></span>' : ''}</button>`).join('')}</div></div>
       <div class="lk-wbtns">${wheelSel >= 0 && w[wheelSel] ? '<button type="button" data-act="wremove">Remove</button>' : ''}<button type="button" data-act="wclear">Clear wheel</button></div>`;
     [...P.querySelectorAll('.lk-slot')].forEach((b, i) => b.style.cssText = pos(i));
     const cur = emoSel || (wheelSel >= 0 ? w[wheelSel] : null);
+    watch(P);
     if (cur) stage($('#lkHub'), 'emote', { emote: cur }); else { ST.host = null; }
   }
   function place(slot, id) { const w = LO.get('wheel'); const j = w.indexOf(id); if (j >= 0) w[j] = w[slot]; w[slot] = id; LO.set('wheel', w); LO.markSeen('emote', id); H.changed('wheel'); }
@@ -316,8 +355,10 @@
     if (b.id === 'lkPrev') { H.tap(); const w = LO.get('wheel').filter(Boolean); if (!w.length) return; ST.prevI = ((ST.prevI || 0) + 1) % w.length; playEmote(w[ST.prevI]); return; }
     if (b.dataset.look != null) { H.tap(); looks(b.dataset.look); return; }
     if (b.dataset.kind) { H.tap(); openPick(b.dataset.kind); return; }
-    if (act === 'back') { H.tap(); if (pick) (pick === 'emote' ? LO.ITEMS.emote : []).forEach(() => { }); pick = null; show('home'); renderHome(); return; }
+    if (act === 'back') { H.tap(); (pick === 'accessory' ? LO.ACC : [pick]).forEach(LO.seeAll); pick = null; show('home'); renderHome(); return; }
     if (act === 'vsplay') { H.tap(); fullVictory(sel); return; }
+    if (act === 'flip') { H.tap(); ST.flip = !ST.flip; renderPick(); return; }
+    if (b.dataset.try) { H.trySound(sel, b.dataset.try); return; }
     if (act === 'equip') { equip(); return; }
     if (act === 'wclear') { H.tap(); LO.set('wheel', []); wheelSel = -1; H.changed('wheel'); renderWheel(); return; }
     if (act === 'wremove') { H.tap(); const w = LO.get('wheel'); w[wheelSel] = null; LO.set('wheel', w); wheelSel = -1; H.changed('wheel'); renderWheel(); return; }
@@ -331,8 +372,9 @@
     if (b.dataset.acctab) { H.tap(); accTab = b.dataset.acctab; renderAcc(); return; }
     if (b.dataset.id != null && pick === 'accessory') { H.tap(); sel = Object.assign({}, sel, { [accTab]: b.dataset.id }); LO.markSeen(accTab, b.dataset.id); renderAcc(); return; }
     if (b.dataset.id != null && pick) {
-      H.tap(); const raw = b.dataset.id; sel = pick === 'avatar' || pick === 'color' ? +raw : raw;
+      if (pick !== 'sounds') H.tap(); const raw = b.dataset.id; sel = pick === 'avatar' || pick === 'color' ? +raw : raw;
       if (pick !== 'avatar' && pick !== 'color') LO.markSeen(pick, sel);
+      if (pick === 'sounds') H.trySound(sel, 'set');
       renderPick(); return;
     }
   }
@@ -348,8 +390,8 @@
   function randomize() {
     const taken = H.taken(); const avs = window.AV.LIST.map((_, i) => i).filter(i => !taken.has(i));
     H.setAv(avs[Math.random() * avs.length | 0]); H.setHue(H.HUES[Math.random() * H.HUES.length | 0]);
-    ['table', 'dice', 'victory', 'nameplate'].forEach(k => LO.set(k, LO.randomOpen(k)));
-    LO.ACC.forEach(k => LO.set(k, Math.random() < .6 ? LO.randomOpen(k) : 'none'));
+    Object.keys(LO.DEF).filter(k => !LO.ACC.includes(k)).forEach(k => LO.set(k, LO.randomOpen(k)));
+    LO.ACC.forEach(k => LO.set(k, Math.random() < (k === 'back' ? .4 : .6) ? LO.randomOpen(k) : 'none'));
     H.changed('all'); renderHome(); playEmote(LO.get('wheel').filter(Boolean)[0] || 'rain');
   }
   function looks(v) {

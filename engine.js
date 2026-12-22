@@ -165,7 +165,7 @@
   function newGame(code, host) {
     return { v: 1, code, ph: 'lobby', p: [], deck: [], disc: [], turn: 0, dir: 1, skips: {}, plays: 0, pend: null, log: [], ln: 0, win: -1, ack: {}, host };
   }
-  const NAV = 5;
+  const NAV = 10;
   function freeAvatar(S, want, skip) {
     const used = S.p.filter(p => p !== skip).map(p => p.av);
     want = want | 0;

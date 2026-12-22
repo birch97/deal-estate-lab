@@ -38,13 +38,15 @@
     [[12, 54], [43, 54]].forEach(([ox, oy]) => heart.forEach((r, yy) => r.forEach((v, xx) => { if (v) X(ox + xx, oy + yy, '#d8577a'); })));
     for (let i = 0; i < 60; i += 2) { X(i, 0, '#2f6b4a'); X(i, 59, '#2f6b4a'); }
   }
-  const has = id => Object.prototype.hasOwnProperty.call(SKINS, id);
-  const loadFonts = id => { if (!document.fonts || !FONTS[id]) return Promise.resolve(); return Promise.race([Promise.all(FONTS[id].map(f => document.fonts.load(f).catch(() => { }))), new Promise(r => setTimeout(r, 2500))]); };
-  /** o: { name, me, sets }. Returns an element (class vsk) or null for the default / unknown ids. */
+  const painted = id => !!(window.VICTORIES && VICTORIES.has(id));   // the animated canvas skins (victories.js)
+  const has = id => Object.prototype.hasOwnProperty.call(SKINS, id) || painted(id);
+  const loadFonts = id => { const F = painted(id) ? VICTORIES.fonts(id) : FONTS[id]; if (!document.fonts || !F) return Promise.resolve(); return Promise.race([Promise.all(F.map(f => document.fonts.load(f).catch(() => { }))), new Promise(r => setTimeout(r, 2500))]); };
+  /** o: { name, me, sets, still }. still = the pixel ratio of a one-frame preview. Returns an element (class vsk) or null for the default / unknown ids. */
   function build(id, o) {
     if (!has(id)) return null;
     o = Object.assign({ name: 'Player', me: false, sets: 3 }, o || {}); o.name = String(o.name || 'Player');
     const el = document.createElement('div'); el.className = 'vsk vsk-' + id; el.setAttribute('aria-hidden', 'true');
+    if (painted(id)) { const again = VICTORIES.mount(id, el, o, o.still); if (again) loadFonts(id).then(again); else loadFonts(id); return el; }
     try { el.innerHTML = SKINS[id](o); } catch (e) { console.warn('victory skin', e); return null; }
     const cv = el.querySelector('canvas'); if (cv && id === 'hs') { stitch(cv); loadFonts('hs').then(() => { cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); stitch(cv); }); }
     return el;

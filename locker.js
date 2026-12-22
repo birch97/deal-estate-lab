@@ -286,7 +286,7 @@
       <div class="lk-big" id="lkBig">${over}<div class="cap"><b>${esc(it.name)}</b><small>${esc(it.blurb || '')}</small></div></div>
       <p class="lk-note">${esc(pickNote[k] || '')}</p>
       <div class="lk-grid ${grid}">${list.map(i => cell(k, i, taken)).join('')}</div>
-      ${lockBtn(k, sel) || `<button type="button" class="gold lk-eq" data-act="equip" ${sel === equipped(k) ? 'disabled' : ''}>${sel === equipped(k) ? 'Equipped' : 'Equip ' + esc(it.name)}</button>`}`;
+      <button type="button" class="gold lk-eq" data-act="equip" ${sel === equipped(k) ? 'disabled' : ''}>${sel === equipped(k) ? 'Equipped' : 'Equip ' + esc(it.name)}</button>`;
     const big = $('#lkBig');
     if (k === 'victory') vsBig(big);
     else if (k === 'sounds') { big.classList.add('snd'); big.style.backgroundImage = 'url(' + sleeve(sel, 900, 480, true).toDataURL('image/jpeg', .85) + ')'; big.insertAdjacentHTML('afterbegin', '<div class="lk-try">' + [['card', 'Card'], ['bank', 'Money'], ['turn', 'Your turn'], ['no', 'Nope!'], ['stole', 'Steal'], ['set', 'Full set'], ['win', 'Win']].map(q => `<button type="button" data-try="${q[0]}">${q[1]}</button>`).join('') + '</div>'); ST.host = null; }
@@ -300,16 +300,14 @@
     const a = document.createElement('div'); a.className = 'mini'; big.prepend(a);
     requestAnimationFrame(() => { const w = big.clientWidth, h = big.clientHeight, m = vsMini(sel, w), sk = m.firstChild, scale = Math.min(w / 390, h / 600); sk.style.transform = `translate(${(w - 390 * scale) / 2}px,${(h - 844 * scale) / 2 + 60 * scale}px) scale(${scale})`; a.replaceWith(m); });
   }
-  // a look still to be earned: say how, and how far along the player is
-  function lockBtn(k, id) { const lk = LO.lockOf && id !== equipped(k) && LO.lockOf(k, id); return lk ? `<button type="button" class="lk-eq" disabled>🔒 ${esc(lk.goal)} · ${lk.have}/${lk.need}</button>` : ''; }
   function cell(k, i, taken) {
     const on = i.id === equipped(k), pr = i.id === sel, nw = LO.isNew(k, i.id);
     let art = '';
     if (k === 'color') art = `<span class="sw" style="background:${H.hsl(i.id)}"></span>`;
     else if (k === 'victory' && !VICTORIES.has(i.id)) art = `<span class="mini" data-vsmini="${esc(i.id)}"></span>`;
     else art = pic(k, i.id, CLS[k]);
-    const tk = k === 'avatar' && taken.has(i.id) && !on, lk = !on && LO.lockOf && LO.lockOf(k, i.id);
-    return `<button type="button" class="lk-cell ${tk ? 'taken' : ''} ${lk ? 'locked' : ''}" title="${lk ? esc(lk.goal) : ''}" data-id="${esc(String(i.id))}" aria-pressed="${pr}" aria-label="${esc(i.name)}${on ? ', equipped' : ''}">${art}${on ? '<span class="on">✓</span>' : ''}${lk ? '<span class="lk-lock" aria-hidden="true">🔒 ' + lk.have + '/' + lk.need + '</span>' : ''}${nw ? '<span class="lk-new dot"></span>' : ''}<span class="lab">${esc(i.name)}</span></button>`;
+    const tk = k === 'avatar' && taken.has(i.id) && !on;
+    return `<button type="button" class="lk-cell ${tk ? 'taken' : ''}" data-id="${esc(String(i.id))}" aria-pressed="${pr}" aria-label="${esc(i.name)}${on ? ', equipped' : ''}">${art}${on ? '<span class="on">✓</span>' : ''}${nw ? '<span class="lk-new dot"></span>' : ''}<span class="lab">${esc(i.name)}</span></button>`;
   }
   // accessories: one picker with a tab per slot (Hat, Eyewear, Neckwear, Back); each slot has a None cell
   const ACC_TABS = { hat: 'Hat', face: 'Eyewear', neck: 'Neckwear', back: 'Back' };
@@ -322,14 +320,13 @@
       <div class="lk-atabs" role="tablist">${LO.ACC.map(s => `<button type="button" role="tab" data-acctab="${s}" aria-selected="${s === accTab}">${ACC_TABS[s]}<small>${esc(name(s))}</small>${LO.kindNew(s) ? '<span class="lk-new">NEW</span>' : ''}</button>`).join('')}</div>
       <p class="lk-note">${esc(pickNote.accessory)}</p>
       <div class="lk-grid">${list.map(i => accCell(i)).join('')}</div>
-      ${LO.ACC.map(s => sel[s] !== LO.get(s) ? lockBtnS(s, sel[s]) : '').find(Boolean) || `<button type="button" class="gold lk-eq" data-act="equip" ${accSame() ? 'disabled' : ''}>${accSame() ? 'Equipped' : 'Equip'}</button>`}`;
+      <button type="button" class="gold lk-eq" data-act="equip" ${accSame() ? 'disabled' : ''}>${accSame() ? 'Equipped' : 'Equip'}</button>`;
     stage($('#lkBig'), 'acc', { fit: sel }); ST.behind = accTab === 'back'; watch(P);
   }
-  function lockBtnS(s, id) { const lk = LO.lockOf && LO.lockOf(s, id); return lk ? `<button type="button" class="lk-eq" disabled>🔒 ${esc(lk.goal)} · ${lk.have}/${lk.need}</button>` : ''; }
   function accCell(i) {
-    const on = i.id === LO.get(accTab), pr = i.id === sel[accTab], nw = LO.isNew(accTab, i.id), lk = !on && LO.lockOf && LO.lockOf(accTab, i.id);
+    const on = i.id === LO.get(accTab), pr = i.id === sel[accTab], nw = LO.isNew(accTab, i.id);
     const art = i.id === 'none' ? '<span class="lk-none" aria-hidden="true"></span>' : pic(accTab, i.id);
-    return `<button type="button" class="lk-cell ${lk ? 'locked' : ''}" title="${lk ? esc(lk.goal) : ''}" data-id="${esc(i.id)}" aria-pressed="${pr}" aria-label="${esc(i.name)}${on ? ', equipped' : ''}${lk ? ', locked: ' + esc(lk.goal) : ''}">${art}${on ? '<span class="on">✓</span>' : ''}${lk ? '<span class="lk-lock" aria-hidden="true">🔒 ' + lk.have + '/' + lk.need + '</span>' : ''}${nw ? '<span class="lk-new dot"></span>' : ''}<span class="lab">${esc(i.name)}</span></button>`;
+    return `<button type="button" class="lk-cell" data-id="${esc(i.id)}" aria-pressed="${pr}" aria-label="${esc(i.name)}${on ? ', equipped' : ''}">${art}${on ? '<span class="on">✓</span>' : ''}${nw ? '<span class="lk-new dot"></span>' : ''}<span class="lab">${esc(i.name)}</span></button>`;
   }
   function renderWheel() {
     const P = $('#lkPick'), w = LO.get('wheel');
@@ -380,18 +377,18 @@
   }
   function equip() {
     const k = pick;
-    if (k === 'accessory') { if (accSame() || LO.ACC.some(s => sel[s] !== LO.get(s) && LO.lockOf(s, sel[s]))) return; LO.ACC.forEach(s => { LO.set(s, sel[s]); LO.markSeen(s, sel[s]); }); H.changed(k); H.sound('set'); renderAcc(); return; }
+    if (k === 'accessory') { if (accSame()) return; LO.ACC.forEach(s => { LO.set(s, sel[s]); LO.markSeen(s, sel[s]); }); H.changed(k); H.sound('set'); renderAcc(); return; }
     if (sel === equipped(k)) return;
     if (k === 'avatar') { if (H.taken().has(sel)) { H.toast('Another player at this table has that avatar'); return; } H.setAv(sel); }
     else if (k === 'color') H.setHue(sel);
-    else { if (!LO.set(k, sel)) { H.toast('Not unlocked yet'); return; } LO.markSeen(k, sel); }
+    else { LO.set(k, sel); LO.markSeen(k, sel); }
     H.changed(k); H.sound('set'); renderPick();
   }
   function randomize() {
     const taken = H.taken(); const avs = window.AV.LIST.map((_, i) => i).filter(i => !taken.has(i));
     H.setAv(avs[Math.random() * avs.length | 0]); H.setHue(H.HUES[Math.random() * H.HUES.length | 0]);
-    Object.keys(LO.DEF).filter(k => !LO.ACC.includes(k)).forEach(k => LO.set(k, LO.randomOpen(k)));
-    LO.ACC.forEach(k => LO.set(k, Math.random() < (k === 'back' ? .4 : .6) ? LO.randomOpen(k) : 'none'));
+    Object.keys(LO.DEF).filter(k => !LO.ACC.includes(k)).forEach(k => LO.set(k, LO.random(k)));
+    LO.ACC.forEach(k => LO.set(k, Math.random() < (k === 'back' ? .4 : .6) ? LO.random(k) : 'none'));
     H.changed('all'); renderHome(); playEmote(LO.get('wheel').filter(Boolean)[0] || 'rain');
   }
   function looks(v) {

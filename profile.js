@@ -9,7 +9,7 @@
   const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
   let H = null;
   const root = () => $('#profile');
-  const ST = { stack: ['home'], tab: 'online', range: 'all', n: 0, era: null, hist: { mode: 'all', wins: false, n: 0, more: 0 }, recMode: 'online', rival: null, fresh: new Set(), homeMode: null, code: '', codeMsg: null, codeBusy: false };
+  const ST = { stack: ['home'], tab: 'online', range: 'all', n: 0, era: null, hist: { mode: 'all', wins: false, n: 0, more: 0 }, recMode: 'online', rival: null, fresh: new Set(), homeMode: null };
   const MN = { online: 'Online', mixed: 'Mixed', bots: 'Bots', all: 'All' };
   const LVN = ['Easy', 'Medium', 'Hard'];
   const edge = e => e == null ? '\u2014' : e.toFixed(2) + '\u00d7';
@@ -207,31 +207,6 @@
     return h;
   }
 
-  // promo codes (codes.js)
-  const CODE_MSG = { empty: 'Type a code first.', unknown: 'That code doesn\u2019t work. Check the spelling and try again.', early: 'That code isn\u2019t live yet.',
-    expired: 'That code has ended.', already: 'You already redeemed that code.', error: 'That didn\u2019t work. Please try again.' };
-  function codeBox() {
-    if (!window.CODES) return '';
-    const m = ST.codeMsg, got = CODES.redeemed();
-    return `<div class="pf-sec">Promo codes</div>
-      <div class="pf-pad"><form class="pf-box pf-code" id="pfCode" autocomplete="off"><label for="pfCodeIn">Have a code? It unlocks items in your Locker.</label>
-        <div class="pf-coderow"><input id="pfCodeIn" value="${esc(ST.code)}" maxlength="40" placeholder="Enter code" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-describedby="pfCodeMsg">
-        <button type="submit" class="pf-btn" ${ST.codeBusy ? 'disabled' : ''}>Redeem</button></div>
-        <p id="pfCodeMsg" role="status" class="${m && m.ok ? 'ok' : 'bad'}">${m ? esc(m.text) : ''}</p>
-        ${got.map(r => `<div class="pf-codegot"><span aria-hidden="true">&#10003;</span> ${esc(r.label)}<small>redeemed ${esc(new Date(r.at).toLocaleDateString())}</small></div>`).join('')}
-        ${got.length ? '<button type="button" class="pf-em" data-act="locker">Open the Locker</button>' : ''}</form></div>`;
-  }
-  async function onCode(e) {
-    if (e.target.id !== 'pfCode') return;
-    e.preventDefault(); if (ST.codeBusy) return;
-    H.tap(); ST.codeBusy = true; e.target.querySelector('[type=submit]').disabled = true;
-    const r = await CODES.redeem(ST.code);
-    ST.codeBusy = false; ST.codeMsg = { ok: r.ok, text: r.ok ? 'Code redeemed. ' + r.label + '!' : CODE_MSG[r.why] };
-    if (r.ok) { ST.code = ''; H.redeemed(); }
-    const pg = ST.stack[ST.stack.length - 1]; if (pg !== 'settings') return;
-    draw(true); const i = $('#pfCodeIn'); if (i && !r.ok) i.focus();
-  }
-
   function pageSettings() {
     const s = H.settings();
     return bar('Settings') +
@@ -246,7 +221,6 @@
         ${tg('invites', s.invites, 'Game invites from friends')}
         ${row({ act: 'blocked', t: 'Blocked players', v: String(s.blocked) })}</div>
       <div class="pf-sec">Display</div><div class="pf-list">${tg('rmotion', s.rmotion, 'Reduce motion', 'always; when off, follows your device setting')}</div>
-      ${codeBox()}
       <div class="pf-sec">Profile</div><div class="pf-list">
         ${row({ go: 'data', t: 'Stats &amp; data' })}
         ${row({ act: 'friends', t: 'Friends &amp; account', v: H.signedIn() ? 'Apple' : 'Sign in' })}
@@ -275,7 +249,7 @@
     el.innerHTML = `<div class="pf-page" data-page="${pg}">${PAGES[pg]()}</div>`;
     el.scrollTop = keepScroll ? top : 0;
   }
-  const go = p => { ST.code = ''; ST.codeMsg = null; ST.stack.push(p); draw(); };
+  const go = p => { ST.stack.push(p); draw(); };
   const back = () => { if (ST.stack.length > 1) { ST.stack.pop(); draw(); } else close(); };
 
   function download(name, text, type) {
@@ -331,14 +305,12 @@
   function open(page) {
     const el = root(); if (!el) return;
     ST.stack = ['home']; if (page && page !== 'home') ST.stack.push(page);
-    ST.homeMode = null; ST.code = ''; ST.codeMsg = null; el.hidden = false; document.body.classList.add('pf-on'); draw();
+    ST.homeMode = null; el.hidden = false; document.body.classList.add('pf-on'); draw();
   }
   function close() { const el = root(); if (!el || el.hidden) return; el.hidden = true; el.innerHTML = ''; document.body.classList.remove('pf-on'); H.closed && H.closed(); }
   function init(hooks) {
     H = hooks; const el = root(); if (!el) return;
     el.addEventListener('click', onClick);
-    el.addEventListener('submit', onCode);
-    el.addEventListener('input', e => { if (e.target.id === 'pfCodeIn') ST.code = e.target.value; });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !el.hidden && !document.querySelector('#sheet.on')) back(); });
     STATS.on(() => draw(true));
   }

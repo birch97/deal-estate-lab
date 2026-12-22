@@ -2,6 +2,7 @@
    short form of it that the rest of the room receives. */
 (function () {
   const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
+  try { localStorage.removeItem('de-codes'); } catch (e) { }   // left on some devices by a feature that is gone
   const slug = id => String(id).split('.').pop();
   // every kind the locker shows. wire = the seat field that carries it to the room; room = the host's pick is used for everyone
   const KINDS = [
@@ -50,9 +51,9 @@
     progAt = Date.now(); return prog;
   }
   const allOpen = /[?&]unlockall=1/.test(location.search);
-  // null when the look is free to use (always, by playing, or with a promo code from codes.js), else { goal, have, need }
+  // null when the look is free to use, else { goal, have, need }
   function lockOf(k, id) {
-    const u = !allOpen && UNLOCK[k] && UNLOCK[k][id]; if (!u || (window.CODES && CODES.opens(k, id))) return null;
+    const u = !allOpen && UNLOCK[k] && UNLOCK[k][id]; if (!u) return null;
     const have = progress()[u[0]] || 0; if (have >= u[1]) return null;
     return { goal: GOAL[u[0]](u[1]), have, need: u[1] };
   }
@@ -106,7 +107,7 @@
     // a random look this player may use (Randomize in the Locker)
     randomOpen(k) { const a = ITEMS[k].filter(i => !lockOf(k, i.id)); return a[Math.random() * a.length | 0].id; },
     // everything as one string, for the account backup, and back
-    dump: () => JSON.stringify(L), restore(str) { try { const o = JSON.parse(str); if (o && typeof o === 'object') { ls.set('de-loadout', JSON.stringify(o)); L = load(); return true; } } catch (e) { } return false; },
+    dump: () => JSON.stringify(L), restore(str) { try { const o = JSON.parse(str); if (o && typeof o === 'object') { ls.set('de-loadout', JSON.stringify(o)); L = load(); save(); return true; } } catch (e) { } return false; },
   };
   window.LOADOUT = LOADOUT;
 })();

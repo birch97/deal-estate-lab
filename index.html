@@ -269,16 +269,13 @@ body.prac-on #mtabs,body.prac-on #labTag{display:none!important}
 /* The spinner turns an HTML wrapper on its own GPU layer (not the SVG itself, which WebKit repaints on the main
    thread), so it stays smooth on iPhone while the 3D table renders behind it. The countdown arc is drawn by
    requestAnimationFrame in app.js, with no CSS transition chasing each tick. */
-.qp-spin{position:absolute;inset:0;will-change:transform;transform:translateZ(0)}
+.qp-spin{position:absolute;inset:0}
 .qp-ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
 .qp-ring circle{fill:none;stroke-width:8}
 .qp-ring .bg{stroke:rgba(255,250,240,.12)}
 .qp-ring .fg{stroke:var(--gold);stroke-linecap:round}
 .qp-ring b{position:relative;font-family:var(--fd);font-weight:400;font-size:56px;color:var(--gold);text-shadow:0 4px 0 #5e0f1c;font-variant-numeric:tabular-nums}
 .qp-ring.search .fg{stroke-dasharray:96 268.4}
-.qp-ring.search .qp-spin{animation:qpSpin 1.1s linear infinite}
-@keyframes qpSpin{from{transform:translateZ(0) rotate(0deg)}to{transform:translateZ(0) rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.qp-ring.search .qp-spin{animation-duration:2.4s}}
 /* No backdrop blur here: re-blurring the live 3D table every frame is what made the wheel stutter on iPhone. */
 #qp .glass{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(10,24,32,.9)}
 #qp .qp-msg{line-height:1.25;min-height:2.5em;white-space:pre-line;display:flex;align-items:center;justify-content:center}   /* same height for one or two lines: the wheel stays put between phases */

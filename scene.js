@@ -9,7 +9,7 @@
   let st = null, me = 0, N = 2; const avs = {}; const AVR = 10.75;
   const camS = { az: Math.PI / 2, pol: 0.95, rad: 16, tg: V3(0, 0, 0) };
   const camD = { az: Math.PI / 2, pol: 0.95, rad: 16, tg: V3(0, 0, 0) };
-  let tableObj = null, tableId = '', warmLight = null, paused = false;
+  let tableObj = null, tableId = '', warmLight = null, paused = false, qpHold = false, qpHoldAt = 0;  // qpHold: the Quick Play screen covers the table
   const camV = { az: 0, pol: 0, rad: 0, tx: 0, ty: 0, tz: 0 }; // camera spring velocities
   let menu = false, auto = true, lastInput = -99, zoomUntil = 0, zoomSeat = -1, focusP = 0, lobby = true;
   // Focus changes are settled briefly before the camera commits, so a burst of events doesn't whip it from seat to seat.
@@ -346,7 +346,9 @@
     const now = typeof time === 'number' ? time : performance.now();
     const dt = lastT < 0 ? 1 / 60 : clamp((now - lastT) / 1000, 0, 0.05); lastT = now;
     clock.elapsedTime += dt; const t = clock.elapsedTime;
-    if (paused) return;
+    // While the Quick Play card is up, stop drawing the table (after a moment for cards to settle) so the GPU is free
+    // for the spinner: on iPhone the full-screen 3D render was what made the wheel stutter.
+    if (paused || (qpHold && t >= qpHoldAt)) return;
     if (tableObj) tableObj.tick(t); if (sky) sky.tick(reduce ? 2 : t); FINISH.tick(reduce ? 2 : t);
     for (let i = cels.length - 1; i >= 0; i--) if (cels[i].update(dt) === false) cels.splice(i, 1);
     // card tweens
@@ -475,5 +477,5 @@
   function react(pi, k) { const A = avs[pi]; if (A) A.a.react(k, clock.elapsedTime, st && st.p && st.p[pi] && st.p[pi].rx); }
   function emote(pi, id) { const A = avs[pi]; return !!(A && A.a.emote && A.a.emote(id, clock.elapsedTime)); }
   function renderer() { return R; }
-  window.SCENE = { renderer, react, emote, celebrate, setTable, setSkyline, setPaused(v) { paused = !!v; if (!v) lastT = -1; }, get tableId() { return tableId; }, rollDie, clearDice, swapCards, wake() { quiet = false; }, setMenu(v) { menu = v; }, init, layout, focus, setFocus, setAuto, burst, coins, get auto() { return auto; } };
+  window.SCENE = { renderer, react, emote, celebrate, setTable, setSkyline, setPaused(v) { paused = !!v; if (!v) lastT = -1; }, setQpHold(v) { v = !!v; if (v === qpHold) return; qpHold = v; qpHoldAt = (clock ? clock.elapsedTime : 0) + 0.9; if (!v) lastT = -1; }, get tableId() { return tableId; }, rollDie, clearDice, swapCards, wake() { quiet = false; }, setMenu(v) { menu = v; }, init, layout, focus, setFocus, setAuto, burst, coins, get auto() { return auto; } };
 })();

@@ -12,9 +12,9 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
-<link rel="stylesheet" href="victory.css?v=20261222lab16">
-<link rel="stylesheet" href="locker.css?v=20261222lab16">
-<link rel="stylesheet" href="profile.css?v=20261222lab16">
+<link rel="stylesheet" href="victory.css?v=20261222lab17">
+<link rel="stylesheet" href="locker.css?v=20261222lab17">
+<link rel="stylesheet" href="profile.css?v=20261222lab17">
 <style>
 :root{--ad-h:0px;color-scheme:dark;--ink:#1d1a16;--paper:#fffaf0;--paper2:#f3ead6;--red:#d83a3f;--red2:#a92a2f;--gold:#f4c860;--teal:#0b2230;--line:#dcd2bb;--muted:#6f675a;--fd:"Lilita One","Arial Black",sans-serif;--ft:"Nunito","Segoe UI",Arial,sans-serif}
 *{box-sizing:border-box;min-width:0}
@@ -269,16 +269,13 @@ body.prac-on #mtabs,body.prac-on #labTag{display:none!important}
 /* The spinner turns an HTML wrapper on its own GPU layer (not the SVG itself, which WebKit repaints on the main
    thread), so it stays smooth on iPhone while the 3D table renders behind it. The countdown arc is drawn by
    requestAnimationFrame in app.js, with no CSS transition chasing each tick. */
-.qp-spin{position:absolute;inset:0;will-change:transform;transform:translateZ(0)}
+.qp-spin{position:absolute;inset:0}
 .qp-ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
 .qp-ring circle{fill:none;stroke-width:8}
 .qp-ring .bg{stroke:rgba(255,250,240,.12)}
 .qp-ring .fg{stroke:var(--gold);stroke-linecap:round}
 .qp-ring b{position:relative;font-family:var(--fd);font-weight:400;font-size:56px;color:var(--gold);text-shadow:0 4px 0 #5e0f1c;font-variant-numeric:tabular-nums}
 .qp-ring.search .fg{stroke-dasharray:96 268.4}
-.qp-ring.search .qp-spin{animation:qpSpin 1.1s linear infinite}
-@keyframes qpSpin{from{transform:translateZ(0) rotate(0deg)}to{transform:translateZ(0) rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.qp-ring.search .qp-spin{animation-duration:2.4s}}
 /* No backdrop blur here: re-blurring the live 3D table every frame is what made the wheel stutter on iPhone. */
 #qp .glass{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(10,24,32,.9)}
 #qp .qp-msg{line-height:1.25;min-height:2.5em;white-space:pre-line;display:flex;align-items:center;justify-content:center}   /* same height for one or two lines: the wheel stays put between phases */
@@ -631,19 +628,19 @@ body:not(.ingame)>#toasts{top:auto!important;bottom:calc(var(--sab,0px) + var(--
 }
 </script>
 <!-- Bump ?v= on every release so browsers fetch the new game files instead of a cached copy. -->
-<script src="config.js?v=20261222lab16"></script>
-<script src="server-pick.js?v=20261222lab16"></script>
+<script src="config.js?v=20261222lab17"></script>
+<script src="server-pick.js?v=20261222lab17"></script>
 <script>
 // Lab build marker: a small corner tag so testers know they are on the test copy.
 document.addEventListener('DOMContentLoaded', () => { if (!(window.DE_CONFIG || {}).lab) return; const t = document.createElement('div'); t.id = 'labTag'; t.textContent = 'LAB \u00b7 test cards + locker'; t.style.cssText = 'position:fixed;left:50%;bottom:calc(4px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;pointer-events:none;font:700 10px/1 system-ui,sans-serif;letter-spacing:.08em;color:#1b1b1b;background:#f4c860;padding:3px 8px;border-radius:9px;opacity:.85'; document.body.appendChild(t); });
 </script>
-<script src="ads.js?v=20261222lab16"></script>
-<script src="net-relay.js?v=20261222lab16"></script>
-<script src="net-cloud.js?v=20261222lab16"></script>
-<script src="matchmaker.js?v=20261222lab16"></script>
-<script src="social.js?v=20261222lab16"></script>
-<script src="engine.js?v=20261222lab16"></script>
-<script src="stats.js?v=20261222lab16"></script>
+<script src="ads.js?v=20261222lab17"></script>
+<script src="net-relay.js?v=20261222lab17"></script>
+<script src="net-cloud.js?v=20261222lab17"></script>
+<script src="matchmaker.js?v=20261222lab17"></script>
+<script src="social.js?v=20261222lab17"></script>
+<script src="engine.js?v=20261222lab17"></script>
+<script src="stats.js?v=20261222lab17"></script>
 <script>
 {
   const s = document.createElement('script');
@@ -651,8 +648,8 @@ document.addEventListener('DOMContentLoaded', () => { if (!(window.DE_CONFIG || 
   s.src = 'vendor/three.lab.min.js?v=r158b';
   // three first, then the game's 3D and UI files: downloaded together, run in this order
   const files = ['art.js', 'kit.js', 'avatars.js', 'cosmetics.js', 'tables.js', 'dice.js', 'plates.js', 'moves.js', 'wear.js', 'cards.js', 'buildings.js', 'skylines.js', 'sounds.js', 'victories.js', 'victory.js', 'loadout.js', 'scene.js', 'locker.js', 'profile.js', 'app.js'];
-  files.forEach(f => { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'script'; l.href = f + '?v=20261222lab16'; document.head.appendChild(l); });
-  const next = () => files.forEach(f => { const e = document.createElement('script'); e.async = false; e.src = f + '?v=20261222lab16'; document.body.appendChild(e); });
+  files.forEach(f => { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'script'; l.href = f + '?v=20261222lab17'; document.head.appendChild(l); });
+  const next = () => files.forEach(f => { const e = document.createElement('script'); e.async = false; e.src = f + '?v=20261222lab17'; document.body.appendChild(e); });
   s.onload = next;
   s.onerror = () => {
     const f = document.createElement('script'); f.src = 'vendor/three.min.js'; f.onload = next;

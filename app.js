@@ -1681,11 +1681,11 @@
       ring.classList.remove('search'); qpArcLoop();
       if (!note) note = players.length < QPC.tableSize ? 'Bots fill the empty seats. Anyone else who joins now resets the timer.' : 'Table full!';
     } else if (q.phase === 'join' || (S && S.qp)) {
-      msg = 'Starting game\u2026'; ring.classList.add('search'); arc.style.strokeDashoffset = '0';
+      msg = 'Starting game\u2026'; ring.classList.add('search'); arc.style.strokeDashoffset = '0'; qpSpinLoop();
       if (S && S.p.length) players = S.p.map(P => ({ pid: P.id, name: P.n, hue: P.hu, av: P.av, bot: P.bot }));   // else keep the matched players, so the list doesn't blank out
     } else {
       const s = Math.floor((Date.now() - q.t0) / 1000);
-      msg = 'Searching for players\u2026'; ring.classList.add('search'); arc.style.strokeDashoffset = '0';
+      msg = 'Searching for players\u2026'; ring.classList.add('search'); arc.style.strokeDashoffset = '0'; qpSpinLoop();
       if (!note) note = 'The game starts as soon as another player is found' + (s >= 10 ? ' \u00b7 ' + (s >= 60 ? Math.floor(s / 60) + 'm ' : '') + (s % 60) + 's' : '') + '.';
     }
     $('#qpNum').textContent = num; $('#qpMsg').textContent = msg; $('#qpNote').textContent = note;
@@ -1711,6 +1711,20 @@
       qpArcRaf = requestAnimationFrame(step);
     };
     step();
+  }
+  // The searching wheel is turned here, one explicit angle per frame from the clock. A CSS keyframe spin on iPhone
+  // kept snapping back to its start angle on most frames (Alex's screen recording), which read as a stuttering wheel.
+  let qpSpinRaf = 0;
+  function qpSpinLoop() {
+    if (qpSpinRaf) return;
+    const el = $('#qpRing .qp-spin'), ring = $('#qpRing');
+    const period = matchMedia('(prefers-reduced-motion: reduce)').matches ? 2400 : 1100;
+    const step = now => {
+      if (!ring.classList.contains('search') || $('#qp').style.display === 'none') { qpSpinRaf = 0; el.style.transform = ''; return; }
+      el.style.transform = 'rotate(' + ((now % period) / period * 360).toFixed(1) + 'deg)';
+      qpSpinRaf = requestAnimationFrame(step);
+    };
+    qpSpinRaf = requestAnimationFrame(step);
   }
   // the searching timer ticks once a second
   setInterval(() => { if (qp && qp.phase === 'search' && mode === 'qp') renderQp(); }, 1000);

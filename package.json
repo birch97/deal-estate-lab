@@ -13,9 +13,10 @@
     "test:cards": "node scripts/test-cards.js",
     "test:stats": "node scripts/test-stats.js",
     "test:codes": "node scripts/test-codes.js",
+    "test:catalog": "node scripts/test-catalog.js",
     "code:new": "node scripts/new-code.js",
     "test:rules": "node scripts/test-rules.js",
-    "test": "node scripts/test-rules.js && node scripts/test-cards.js && node scripts/test-stats.js && node scripts/test-codes.js && node scripts/check-brand.mjs && node scripts/check-three.mjs",
+    "test": "node scripts/test-rules.js && node scripts/test-cards.js && node scripts/test-stats.js && node scripts/test-codes.js && node scripts/test-catalog.js && node scripts/check-brand.mjs && node scripts/check-three.mjs",
     "build:three": "node scripts/build-three.mjs",
     "check:three": "node scripts/check-three.mjs"
   },

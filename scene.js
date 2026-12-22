@@ -22,40 +22,28 @@
 
   function texFromCanvas(cv) { const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = R.capabilities.getMaxAnisotropy(); return t; }
 
-  function feltTexture() {
-    const S = 1024, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
-    const gr = g.createRadialGradient(S / 2, S / 2, 40, S / 2, S / 2, S / 2); gr.addColorStop(0, '#1f7a52'); gr.addColorStop(.75, '#135c3c'); gr.addColorStop(1, '#0c4630');
-    g.fillStyle = gr; g.fillRect(0, 0, S, S);
-    const img = g.getImageData(0, 0, S, S); for (let i = 0; i < img.data.length; i += 4) { const n = (Math.random() - .5) * 14; img.data[i] += n; img.data[i + 1] += n; img.data[i + 2] += n; } g.putImageData(img, 0, 0);
-    const c = S / 2; const keys = window.DE.CK;
-    for (let i = 0; i < 40; i++) { const a0 = i / 40 * Math.PI * 2, a1 = (i + 1) / 40 * Math.PI * 2 - .012; g.beginPath(); g.arc(c, c, S * .485, a0, a1); g.arc(c, c, S * .455, a1, a0, true); g.closePath(); g.fillStyle = COL[keys[i % 10]].hex; g.globalAlpha = .9; g.fill(); }
-    g.globalAlpha = 1; g.strokeStyle = '#f4c860'; g.lineWidth = 4;
-    [S * .45, S * .49].forEach(r => { g.beginPath(); g.arc(c, c, r, 0, 7); g.stroke(); });
-    g.lineWidth = 2; g.globalAlpha = .5; g.beginPath(); g.arc(c, c, S * .2, 0, 7); g.stroke(); g.globalAlpha = 1;
-    g.fillStyle = 'rgba(244,200,96,.85)'; g.font = '64px "Lilita One", "Arial Black", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const txt = 'DEAL ESTATE • DEAL ESTATE • '; const r = S * .25;
-    for (let i = 0; i < txt.length; i++) { const a = i / txt.length * Math.PI * 2; g.save(); g.translate(c + Math.cos(a) * r, c + Math.sin(a) * r); g.rotate(a + Math.PI / 2); g.font = '40px "Lilita One", "Arial Black", sans-serif'; g.fillText(txt[i], 0, 0); g.restore(); }
-    return texFromCanvas(cv);
-  }
-  function windowTexture() {
-    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128; const g = cv.getContext('2d');
-    g.fillStyle = '#0d1426'; g.fillRect(0, 0, 64, 128);
-    for (let y = 4; y < 128; y += 10) for (let x = 4; x < 64; x += 10) { const on = Math.random() < .42; g.fillStyle = on ? ['#ffd98a', '#ffe9b8', '#9fd3ff'][Math.random() * 3 | 0] : '#18223a'; g.fillRect(x, y, 6, 6); }
-    const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.NearestFilter; return t;
-  }
-
-  function disposeTree(o) { o.traverse(m => { if (m.geometry) m.geometry.dispose(); const ms = m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : []; ms.forEach(x => { ['map', 'emissiveMap'].forEach(k => { if (x[k]) x[k].dispose(); }); x.dispose(); }); }); }
+  let hemi = null, keyL = null, sky = null, skyId = '';
   /** Swap the table design. Unknown ids fall back to Classic Felt. */
   function setTable(id) {
     if (!scene || !window.TABLES) return;
     const want = TABLES.byId(id || 'default').id; if (want === tableId) return;
     let t; try { t = TABLES.build(want, R.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('table', e); if (want !== 'table.default') return setTable('default'); return; }
-    if (tableObj) { scene.remove(tableObj.group); disposeTree(tableObj.group); }
+    if (tableObj) { scene.remove(tableObj.group); KIT.dispose(tableObj.group); }
     tableObj = t; tableId = want; scene.add(t.group);
     if (warmLight) warmLight.color.set(t.light);
   }
+  /** Swap the world around the table (skylines.js): sky, ground, props, weather and light. */
+  function setSkyline(id) {
+    if (!scene) return; const want = SKYLINES.has(id) ? id : 'default'; if (want === skyId) return;
+    let n; try { n = SKYLINES.build(want, small); } catch (e) { console.warn('skyline', e); if (want !== 'default') return setSkyline('default'); return; }
+    if (sky) { scene.remove(sky.group); KIT.dispose(sky.group); }
+    sky = n; skyId = want; scene.add(n.group); scene.fog = n.fog; scene.background.set(n.fog.color);
+    hemi.color.set(n.hemi[0]); hemi.groundColor.set(n.hemi[1]); hemi.intensity = n.hemi[2]; keyL.color.set(n.key[0]); keyL.intensity = n.key[1];
+  }
+  let small = false;
   function init(el) {
     const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+    small = mobile;
     R = new T.WebGLRenderer({ antialias: !mobile || devicePixelRatio < 2, powerPreference: mobile ? 'default' : 'high-performance' });
     R.setPixelRatio(Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2));
     R.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); if (window.onDEContextLost) window.onDEContextLost(); });
@@ -63,54 +51,31 @@
     R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
     el.appendChild(R.domElement);
     scene = new T.Scene();
-    scene.background = new T.Color('#0b2230'); scene.fog = new T.Fog('#0b2230', 40, 120);
+    scene.background = new T.Color('#0b2230');
     cam = new T.PerspectiveCamera(42, 1, 0.1, 400);
     clock = new T.Clock();
     root = new T.Group(); scene.add(root);
 
-    scene.add(new T.HemisphereLight('#bcd2ff', '#20140c', 0.55));
+    hemi = new T.HemisphereLight('#bcd2ff', '#20140c', 0.55); scene.add(hemi);
     const key = new T.DirectionalLight('#fff1d6', 1.6); key.position.set(6, 18, 8); key.castShadow = true;
     key.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048); Object.assign(key.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 50 }); key.shadow.bias = -0.0004;
-    scene.add(key);
+    scene.add(key); keyL = key;
     const warm = new T.PointLight('#ffb35c', 30, 30, 2); warm.position.set(0, 7, 0); scene.add(warm);
 
-    // ground plaza
-    const ground = new T.Mesh(new T.CircleGeometry(140, 64), new T.MeshStandardMaterial({ color: '#141b2e', roughness: .95 }));
-    ground.rotation.x = -Math.PI / 2; ground.position.y = -3.2; ground.receiveShadow = true; scene.add(ground);
     // table: built from the host's table design (cosmetics.js); Classic Felt when none is set
-    warmLight = warm; setTable('default');
-
-    // city skyline
-    const wt = windowTexture();
-    const bmat = new T.MeshStandardMaterial({ color: '#2a3550', emissive: '#ffffff', emissiveMap: wt, emissiveIntensity: .9, roughness: .8 });
-    const bg = new T.BoxGeometry(1, 1, 1);
-    const n = mobile ? 140 : 240; const inst = new T.InstancedMesh(bg, bmat, n); const m4 = new T.Matrix4(); const q = new T.Quaternion();
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2, r = 34 + Math.random() * 50;
-      const w = 2 + Math.random() * 4, h = 4 + Math.pow(Math.random(), 2) * 34, dd = 2 + Math.random() * 4;
-      q.setFromAxisAngle(V3(0, 1, 0), -a);
-      m4.compose(V3(Math.cos(a) * r, -3.2 + h / 2, Math.sin(a) * r), q, V3(w, h, dd)); inst.setMatrixAt(i, m4);
-    }
-    scene.add(inst);
-    // stars
-    const sg = new T.BufferGeometry(); const sp = [];
-    for (let i = 0; i < 900; i++) { const a = Math.random() * 6.283, b = Math.random() * 1.2 + .15, r = 160; sp.push(Math.cos(a) * Math.cos(b) * r, Math.sin(b) * r, Math.sin(a) * Math.cos(b) * r); }
-    sg.setAttribute('position', new T.Float32BufferAttribute(sp, 3));
-    scene.add(new T.Points(sg, new T.PointsMaterial({ color: '#dfe8ff', size: .7, sizeAttenuation: true, fog: false })));
+    warmLight = warm; setTable('default'); setSkyline('default');
 
     // cards
     const geo = new T.BoxGeometry(CW, CH, CT);
-    const edge = new T.MeshStandardMaterial({ color: '#efe8d8', roughness: .6 });
-    const backMat = new T.MeshStandardMaterial({ map: texFromCanvas(window.ART.backCanvas()), roughness: .5 });
-    const faceMats = {};
+    edgeMat = new T.MeshStandardMaterial({ color: '#efe8d8', roughness: .6 });
     D.forEach(d => {
       const k = window.ART.keyOf(d.id);
       if (!faceMats[k]) faceMats[k] = new T.MeshStandardMaterial({ map: texFromCanvas(window.ART.faceCanvas(d.id, 1)), roughness: .45 });
-      const m = new T.Mesh(geo, [edge, edge, edge, edge, faceMats[k], backMat]);
+      const m = new T.Mesh(geo, null);
       m.castShadow = true; m.receiveShadow = true;
       m.position.set(-1.1, 0.1 + d.id * CT, 0); m.quaternion.copy(qFor(0, false));
-      m.userData = { key: '', tw: null, hide: false };
-      cardMeshes.push(m); root.add(m);
+      m.userData = { key: '', tw: null, hide: false, skin: '' };
+      cardMeshes.push(m); root.add(m); skin(d.id, 'default', 'default');
     });
 
     // turn coin
@@ -155,6 +120,12 @@
     const ro = new ResizeObserver(resize); ro.observe(el); resize();
     function resize() { const w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight; vw = w; vh = h; hudIn.next = 0; R.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
     R.setAnimationLoop(frame);
+  }
+  // a card wears its holder's back and finish (cards.js); the deck wears the host's back
+  const faceMats = {}; let edgeMat = null;
+  function skin(id, back, finish) {
+    const m = cardMeshes[id], want = back + '|' + finish; if (m.userData.skin === want) return; m.userData.skin = want;
+    const k = window.ART.keyOf(id); m.material = [edgeMat, edgeMat, edgeMat, edgeMat, FINISH.mat(faceMats[k], k, finish), CARDBACKS.mat(back)];
   }
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -215,7 +186,9 @@
     const disc = S && S.ph !== 'lobby' ? S.disc : [];
     deck.forEach((id, k) => { tgt[id] = { p: deckBase.clone().setY(0.01 + k * CT * 0.55), q: cy, hide: false, z: 'deck' + k }; });
     disc.forEach((id, k) => { tgt[id] = { p: discBase.clone().add(V3(jit(id, .12), 0.01 + k * CT, jit(id + 7, .12))), q: qFor(jit(id, .4), true), hide: false, z: 'disc' + k }; });
+    const wear = [], hostBack = S && S.p[0] ? S.p[0].cb || 'default' : LOADOUT.get('cardback');
     if (S && S.ph !== 'lobby') S.p.forEach((P, i) => {
+      P.h.concat(P.b).forEach(id => { wear[id] = P; }); P.s.forEach(s => s.k.concat(s.h, s.t).forEach(id => { if (id != null) wear[id] = P; }));
       const yaw = seatYaw(i), Rs = seatR();
       // hand
       const nh = P.h.length;
@@ -244,6 +217,7 @@
     // apply
     const now = clock ? clock.elapsedTime : 0; let n = 0;
     cardMeshes.forEach((m, id) => {
+      const P = wear[id]; skin(id, P ? P.cb || 'default' : hostBack, P ? P.fn || 'default' : 'default');
       const t = tgt[id] || { p: deckBase.clone(), q: cy, hide: true, z: 'x' };
       const key = t.z + '|' + t.p.x.toFixed(2) + t.p.z.toFixed(2) + t.p.y.toFixed(3);
       if (key === m.userData.key) return;
@@ -259,20 +233,6 @@
   }
 
   const plateCache = new Map(); // name badges are redrawn only when the name, color, style or turn changes
-  function houseModel(hotel) {
-    const g = new T.Group();
-    if (!hotel) {
-      const body = new T.Mesh(new T.BoxGeometry(.34, .26, .34), new T.MeshStandardMaterial({ color: '#2fae5b', roughness: .5 }));
-      body.position.y = .13; const roof = new T.Mesh(new T.ConeGeometry(.3, .22, 4), new T.MeshStandardMaterial({ color: '#1f7a3e' }));
-      roof.position.y = .37; roof.rotation.y = Math.PI / 4; g.add(body, roof);
-    } else {
-      const body = new T.Mesh(new T.BoxGeometry(.42, .7, .32), new T.MeshStandardMaterial({ color: '#d63a3a', roughness: .45, emissive: '#3a0000' }));
-      body.position.y = .35; const cap = new T.Mesh(new T.BoxGeometry(.48, .06, .38), new T.MeshStandardMaterial({ color: '#f4c860', metalness: .8, roughness: .3 }));
-      cap.position.y = .73; g.add(body, cap);
-    }
-    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-    return g;
-  }
   function syncDecor(S) {
     const want = {};
     if (S && S.ph !== 'lobby') S.p.forEach((P, i) => {
@@ -284,13 +244,13 @@
           want[k] = { make: () => { const m = new T.Mesh(new T.PlaneGeometry(1.25, 2.2), new T.MeshBasicMaterial({ color: COL[s.c].hex, transparent: true, opacity: .55, blending: T.AdditiveBlending, depthWrite: false })); m.rotation.x = -Math.PI / 2; return m; },
             p: local(i, lx, sl.r0 - (s.k.length - 1) * FAN / 2).setY(0.004 + sl.y), yaw: seatYaw(i), ring: 1 };
         }
-        const topY = 0.03 + sl.y + (s.k.length + 2) * CT * 1.5;
-        if (s.h != null) want['h' + s.h] = { make: () => houseModel(false), p: local(i, lx - 0.22, sl.r0 - (s.k.length - 1) * FAN - 0.25).setY(topY), yaw: seatYaw(i) };
-        if (s.t != null) want['t' + s.t] = { make: () => houseModel(true), p: local(i, lx + 0.2, sl.r0 - (s.k.length - 1) * FAN - 0.25).setY(topY), yaw: seatYaw(i) };
+        const bs = P.bl || '', topY = 0.03 + sl.y + (s.k.length + 2) * CT * 1.5;
+        if (s.h != null) want['h' + s.h + bs] = { make: () => BUILDINGS.make(P.bl, false), p: local(i, lx - 0.22, sl.r0 - (s.k.length - 1) * FAN - 0.25).setY(topY), yaw: seatYaw(i) };
+        if (s.t != null) want['t' + s.t + bs] = { make: () => BUILDINGS.make(P.bl, true), p: local(i, lx + 0.2, sl.r0 - (s.k.length - 1) * FAN - 0.25).setY(topY), yaw: seatYaw(i) };
       });
     });
     // free a removed house, hotel or set glow, so a long game doesn't keep adding graphics memory
-    Object.keys(bld).forEach(k => { if (!want[k]) { root.remove(bld[k].o); bld[k].o.traverse(x => { if (x.geometry) x.geometry.dispose(); if (x.material) x.material.dispose(); }); delete bld[k]; } });
+    Object.keys(bld).forEach(k => { if (!want[k]) { root.remove(bld[k].o); KIT.dispose(bld[k].o); delete bld[k]; } });
     Object.keys(want).forEach(k => {
       const w = want[k];
       if (!bld[k]) { const o = w.make(); o.scale.setScalar(0.01); root.add(o); bld[k] = { o, born: clock.elapsedTime, ring: w.ring }; }
@@ -313,7 +273,7 @@
     // labels
     labels.forEach(l => { scene.remove(l); l.material.map.dispose(); l.material.dispose(); }); labels = [];
     if (S && S.p.length) S.p.forEach((P, i) => {
-      const active = S.turn === i && S.ph === 'play', col = 'hsl(' + P.hu + ' 75% 55%)';
+      const active = S.turn === i && S.ph === 'play', col = COLORS.css(P.hu);
       const lk = [P.np, P.n, col, active, i === S.win].join('|');
       let cv = plateCache.get(lk);
       if (!cv) { cv = window.PLATES ? PLATES.canvas(P.np, { text: P.n, col, active, win: i === S.win }) : document.createElement('canvas'); if (plateCache.size > 40) plateCache.clear(); if (!document.fonts || document.fonts.check('40px "Lilita One"')) plateCache.set(lk, cv); }
@@ -350,6 +310,13 @@
       scene.add(m); fx.push(m);
     }
   }
+  // what bursts out when a seat completes a set (big = wins the game): the seat's own celebration, or the classic confetti
+  const cels = [];
+  function celebrate(pi, color, big) {
+    const P = st && st.p && st.p[pi], c = seatCenter(pi); let k = null;
+    if (!reduce && P) { try { k = CELEBRATE.play(P.cl, scene, [c.x, 0.05, c.z], color || COLORS.css(P.hu), !!big); } catch (e) { console.warn('celebration', e); } }
+    if (k) cels.push(k); else burst(pi, color, big ? 120 : 0);
+  }
   let coinGeo = null, coinMat = null;
   function coins(from, to, n) {
     if (reduce) return;
@@ -380,7 +347,8 @@
     const dt = lastT < 0 ? 1 / 60 : clamp((now - lastT) / 1000, 0, 0.05); lastT = now;
     clock.elapsedTime += dt; const t = clock.elapsedTime;
     if (paused) return;
-    if (tableObj) tableObj.tick(t);
+    if (tableObj) tableObj.tick(t); if (sky) sky.tick(reduce ? 2 : t); FINISH.tick(reduce ? 2 : t);
+    for (let i = cels.length - 1; i >= 0; i--) if (cels[i].update(dt) === false) cels.splice(i, 1);
     // card tweens
     cardMeshes.forEach(m => {
       const tw = m.userData.tw; if (!tw) return;
@@ -457,7 +425,7 @@
     if (Math.abs(off) > 0.5) cam.setViewOffset(vw, vh, 0, off, vw, vh); else if (cam.view && cam.view.enabled) cam.clearViewOffset();
     R.render(scene, cam);
     const camMoving = Object.values(camV).some(v => Math.abs(v) > 0.002);
-    quiet = idle && !camMoving && !fx.length && !spin && !held && !Object.keys(dice).length && !cardMeshes.some(m => m.userData.tw);
+    quiet = idle && !camMoving && !fx.length && !cels.length && !spin && !held && !Object.keys(dice).length && !cardMeshes.some(m => m.userData.tw);
   }
   // A hidden card turned out to be a different card than the one drawn there (the server keeps hands secret):
   // swap the two cards' places on the table at once, so the right one flies from where it really was.
@@ -469,17 +437,7 @@
   }
 
   // ---------- dice ----------
-  const dice = {}; let diceMats = null; let diceClearAt = 0;
-  function pipTex(v) {
-    const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
-    g.fillStyle = '#fbf6ea'; g.fillRect(0, 0, S, S);
-    const gr = g.createRadialGradient(S / 2, S / 2, S * .3, S / 2, S / 2, S * .75); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(120,100,70,.35)'); g.fillStyle = gr; g.fillRect(0, 0, S, S);
-    const P = { 1: [[.5, .5]], 2: [[.27, .27], [.73, .73]], 3: [[.25, .25], [.5, .5], [.75, .75]], 4: [[.27, .27], [.73, .27], [.27, .73], [.73, .73]], 5: [[.26, .26], [.74, .26], [.5, .5], [.26, .74], [.74, .74]], 6: [[.27, .23], [.73, .23], [.27, .5], [.73, .5], [.27, .77], [.73, .77]] }[v];
-    P.forEach(([x, y]) => { g.beginPath(); g.arc(x * S, y * S, v === 1 ? 30 : 22, 0, 7); g.fillStyle = v === 1 ? '#c62828' : '#1d1a16'; g.fill(); });
-    return texFromCanvas(cv);
-  }
-  // box faces: +x,-x,+y,-y,+z,-z
-  const FACEV = [3, 4, 1, 6, 2, 5];
+  const dice = {}; let diceClearAt = 0;
   function faceUp(v) {
     const X = V3(1, 0, 0), Z = V3(0, 0, 1), q = new T.Quaternion();
     if (v === 1) return q; if (v === 6) return q.setFromAxisAngle(X, Math.PI);
@@ -487,16 +445,11 @@
     if (v === 3) return q.setFromAxisAngle(Z, Math.PI / 2); return q.setFromAxisAngle(Z, -Math.PI / 2);
   }
   // each seat rolls its own dice design (P.dc); unknown ids roll the classic dice
-  function diceFor(pi) {
-    const dc = st && st.p && st.p[pi] && st.p[pi].dc;
-    if (window.DICE && dc && dc !== 'ivory') { try { return DICE.materials(dc, R); } catch (e) { console.warn('dice', e); } }
-    if (!diceMats) diceMats = FACEV.map(n => new T.MeshStandardMaterial({ map: pipTex(n), roughness: .35 }));
-    return diceMats;
-  }
+  const diceFor = pi => DICE.materials((st && st.p && st.p[pi] && st.p[pi].dc) || 'ivory');
   function rollDie(pi, v) {
     diceClearAt = 0;
     let d = dice[pi]; const mats = diceFor(pi);
-    if (!d) { const m = new T.Mesh(new T.BoxGeometry(.72, .72, .72), mats); m.castShadow = true; scene.add(m); d = dice[pi] = { m }; }
+    if (!d) { const m = new T.Mesh(DICE.geometry(), mats); m.castShadow = true; scene.add(m); d = dice[pi] = { m }; }
     else d.m.material = mats;
     const Rs = seatR();
     const p0 = local(pi, 0, Rs + 2.6).setY(2.6), p1 = local(pi, (Math.random() - .5) * .8, Rs - 2.5).setY(.36);
@@ -519,8 +472,8 @@
     });
   }
 
-  function react(pi, k) { const A = avs[pi]; if (A) A.a.react(k, clock.elapsedTime); }
+  function react(pi, k) { const A = avs[pi]; if (A) A.a.react(k, clock.elapsedTime, st && st.p && st.p[pi] && st.p[pi].rx); }
   function emote(pi, id) { const A = avs[pi]; return !!(A && A.a.emote && A.a.emote(id, clock.elapsedTime)); }
   function renderer() { return R; }
-  window.SCENE = { renderer, react, emote, setTable, setPaused(v) { paused = !!v; if (!v) lastT = -1; }, get tableId() { return tableId; }, rollDie, clearDice, swapCards, wake() { quiet = false; }, setMenu(v) { menu = v; }, init, layout, focus, setFocus, setAuto, burst, coins, get auto() { return auto; } };
+  window.SCENE = { renderer, react, emote, celebrate, setTable, setSkyline, setPaused(v) { paused = !!v; if (!v) lastT = -1; }, get tableId() { return tableId; }, rollDie, clearDice, swapCards, wake() { quiet = false; }, setMenu(v) { menu = v; }, init, layout, focus, setFocus, setAuto, burst, coins, get auto() { return auto; } };
 })();

@@ -111,14 +111,19 @@ npm run ios:open   # opens Xcode (macOS)
 ## Locker and cosmetics (lab)
 
 The title screen has bottom tabs: **Play** (Quick Play, Host, Join a room, Practice), **Locker** and **Friends**.
-The Locker replaces the old profile popup: name, avatar and color, an 8-slot emote wheel, victory screen, table and
-dice, saved looks, and "coming soon" slots for the planned kinds. Everything is free for now.
+The Locker replaces the old profile popup: sixteen kinds of looks, each with 20 or more to choose from (ten
+characters), saved looks and Randomize. `npm run test:catalog` checks the whole catalog.
 
-- `cosmetics.js`: tables (Classic, Money Pit, Pizza Night, Sushi Train, Pool Party), dice (Classic, Gold Bar, Neon,
-  Big Money, Smiley, Watermelon, Disco), emotes (Make It Rain, Slow Clap, Not Today, Mic Drop, Sweating), the
-  catalog and the saved loadout (`de-loadout`, `de-seen`).
-- `victory.js` / `victory.css`: SOLD!, Home Run!, Penthouse, Block Party, Home Sweet Home, layered over the default
-  win panel. The panel's buttons stay underneath, docked at the bottom.
-- `locker.js` / `locker.css`: the Locker screen and the tabs.
-- Who sees what: the host's table is the room's table (`S.tb`); each seat's dice (`P.dc`) and victory screen
-  (`P.vs`) travel in the game state; emotes go out in presence (`emo`) like chat. Unknown ids fall back to the default.
+- `loadout.js`: the catalog. Which kinds exist, their items, what is earned, the saved loadout (`de-loadout`,
+  `de-seen`), and `seat()` / `cleanSeat()` / `room()`, which say what travels to other players. Start here to add a look.
+- `kit.js`: the shared art kit (materials, shapes, canvas icons, disposal). `avatars.js`: the characters.
+- What each file holds: `tables.js`, `dice.js`, `plates.js` (nameplates), `moves.js` (emotes, reactions, celebrations),
+  `wear.js` (hats, eyewear, neckwear, back), `cards.js` (card backs and shader finishes), `buildings.js`,
+  `skylines.js`, `sounds.js` (sound packs, quick chat, seat colors). `cosmetics.js` has the cores they plug into.
+- `victories.js`: the painted, animated win screens. `victory.js` / `victory.css`: the older HTML ones, and the layer over
+  the default win panel. The panel's buttons stay underneath, docked at the bottom.
+- `locker.js` / `locker.css`: the Locker screen, its live 3D preview and the small pictures, drawn as they scroll into view.
+- Who sees what: the host's table (`S.tb`), skyline (`S.sk`) and card back on the deck are the room's. Each seat's own
+  looks travel in the game state (`dc`, `vs`, `np`, `rx`, `cl`, `bl`, `cb`, `fn`, `ac`); emotes go out in presence
+  (`emo`) like chat; sounds and quick chat stay on your device. Unknown ids fall back to the default. The game server
+  (`server/src/index.js`) copies the same keys, so deploy it after adding a kind.

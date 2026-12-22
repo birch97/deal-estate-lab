@@ -111,7 +111,7 @@ npm run ios:open   # opens Xcode (macOS)
 ## Locker and cosmetics (lab)
 
 The title screen has bottom tabs: **Play** (Quick Play, Host, Join a room, Practice), **Locker** and **Friends**.
-The Locker replaces the old profile popup: sixteen kinds of looks, each with 20 or more to choose from (ten
+The Locker replaces the old profile popup: sixteen kinds of looks with around 20 to 30 to choose from in each (ten
 characters), saved looks and Randomize. `npm run test:catalog` checks the whole catalog.
 
 - `loadout.js`: the catalog. Which kinds exist, their items, what is earned, the saved loadout (`de-loadout`,

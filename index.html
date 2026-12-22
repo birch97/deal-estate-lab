@@ -281,7 +281,7 @@ body.prac-on #mtabs,body.prac-on #labTag{display:none!important}
 @media (prefers-reduced-motion:reduce){.qp-ring.search .qp-spin{animation-duration:2.4s}}
 /* No backdrop blur here: re-blurring the live 3D table every frame is what made the wheel stutter on iPhone. */
 #qp .glass{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(10,24,32,.9)}
-#qp .qp-msg{min-height:1.25em;white-space:pre-line}
+#qp .qp-msg{line-height:1.25;min-height:2.5em;white-space:pre-line;display:flex;align-items:center;justify-content:center}   /* same height for one or two lines: the wheel stays put between phases */
 #qp #qpNote{min-height:2.8em;margin:0}
 .qp-msg{font-family:var(--fd);font-size:24px;margin:0;color:#fff}
 #qp .plist li.empty{opacity:.55;font-weight:700}

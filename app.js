@@ -964,6 +964,7 @@
     if ((mode === 'menu') !== (lastMode === 'menu')) { lastMode = mode; if (curTab !== 'play' || mode === 'menu') { LOCKER.close(); $('#friends').hidden = true; curTab = 'play'; } setTab('play'); }
     const qpOn = mode === 'qp' || (!!qp && mode !== 'menu' && (!S || S.ph === 'lobby')) || (S && S.qp && S.ph === 'lobby' && mode !== 'menu');
     $('#qp').style.display = qpOn ? 'grid' : 'none';
+    if (SCENE.setQpHold) SCENE.setQpHold(qpOn);
     $('#lobby').style.display = !qpOn && mode !== 'menu' && (!S || S.ph === 'lobby') ? 'grid' : 'none';
     $('#hud').classList.toggle('on', !!inGame && mode !== 'menu');
     document.body.classList.toggle('ingame', !!inGame && mode !== 'menu');
@@ -1685,7 +1686,7 @@
       if (!note) note = players.length < QPC.tableSize ? 'Bots fill the empty seats. Anyone else who joins now resets the timer.' : 'Table full!';
     } else if (q.phase === 'join' || (S && S.qp)) {
       msg = 'Starting game\u2026'; ring.classList.add('search'); arc.style.strokeDashoffset = '0';
-      if (S) players = S.p.map(P => ({ pid: P.id, name: P.n, hue: P.hu, av: P.av, bot: P.bot }));
+      if (S && S.p.length) players = S.p.map(P => ({ pid: P.id, name: P.n, hue: P.hu, av: P.av, bot: P.bot }));   // else keep the matched players, so the list doesn't blank out
     } else {
       const s = Math.floor((Date.now() - q.t0) / 1000);
       msg = 'Searching for players\u2026'; ring.classList.add('search'); arc.style.strokeDashoffset = '0';
@@ -1699,7 +1700,7 @@
     for (let i = 0; i < empty; i++) rows.push(`<li class="empty"><i class="avi" style="display:block"></i><span>${q.phase === 'count' || q.phase === 'join' ? 'Bot (if no one joins)' : 'Searching\u2026'}</span></li>`);
     // only touch the list when it changed: rebuilding the avatars every tick made them (and the ring) flicker on iPhone
     const list = $('#qpPlayers'), html = rows.join(''); if (list.dataset.h !== html) { list.innerHTML = html; list.dataset.h = html; }
-    $('#bQpCancel').style.display = q.phase === 'join' ? 'none' : '';
+    $('#bQpCancel').style.visibility = q.phase === 'join' ? 'hidden' : '';   // keep its space, so the card (and the wheel) doesn't jump when the game starts
     $('#bQpBots').hidden = !offerBots;
   }
   // The countdown ring drains smoothly every frame while the countdown screen is up (no CSS transition chasing ticks).

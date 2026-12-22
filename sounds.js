@@ -79,7 +79,7 @@
     { id: 'wizard', name: 'Spellbook', blurb: 'Every card is a tiny incantation', n: 'flute', r: 440, set: [0, 2, 4, 6, 8, 10, 12], win: [0, 4, 8, 12, 11, 7, 12, 16], sp: .12, card: t => { osc('sine', 1200, t, .16, .05, { to: 2600 }); hiss(t, .16, .05, 6000, { a: .05 }); }, bed: t => { for (let i = 0; i < 12; i++) osc('sine', rand(1800, 4200), t + i * .08, .25, .025); }, no: t => { osc('triangle', 300, t, .5, .15, { to: 60 }); hiss(t, .4, .12, 500); }, take: t => { osc('sine', 400, t, .4, .1, { to: 1800, vib: [18, .06] }); } },
   ];
   const byId = Object.create(null); P.forEach(p => { byId[p.id] = p; });
-  const GROUP = { card: 'card', prop: 'card', move: 'card', tap: 'tap', bank: 'coin', paid: 'coin', rent: 'rent', debt: 'rent', bday: 'rent', set: 'set', win: 'win', no: 'no', stole: 'take', brk: 'take', sly: 'take', swap: 'take', pick: 'take', picked: 'take', hswap: 'take', hswapped: 'take', skip: 'take', skipped: 'take', rev: 'take', turn: 'turn', go: 'draw', draw: 'draw', build: 'build', roll: 'dice', dice: 'dice', cancel: 'cancel', chat: 'chat' };
+  const GROUP = { card: 'card', prop: 'card', move: 'card', tap: 'tap', bank: 'coin', paid: 'coin', rent: 'rent', debt: 'rent', bday: 'rent', set: 'set', win: 'win', no: 'no', stole: 'take', brk: 'take', sly: 'take', swap: 'take', pick: 'take', picked: 'take', skip: 'take', skipped: 'take', turn: 'turn', go: 'draw', draw: 'draw', build: 'build', roll: 'dice', dice: 'dice', cancel: 'cancel', chat: 'chat' };
   /** Plays a game event in a pack. Returns false for the classic pack or an unknown event, which app.js plays itself. */
   function play(ctx, id, ev) {
     const p = byId[id], k = GROUP[ev]; if (!p || !p.n || !k) return false;

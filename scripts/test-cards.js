@@ -1,4 +1,4 @@
-// Checks the deck, the deal and the test cards (Pickpocket, Hand Swap, Skip, Reverse).
+// Checks the deck, the deal and the test cards (Pickpocket, Skip).
 // usage: node scripts/test-cards.js
 const DE = require('../engine.js');
 const { D } = DE;
@@ -8,15 +8,16 @@ const idOf = a => D.filter(d => d.t === 'a' && d.a === a).map(d => d.id);
 const count = pred => D.filter(pred).length;
 
 // ---- deck audit against the classic 106-card deck (plus 9 test cards) ----
-ok(D.length === 115, 'deck has 115 cards (106 classic + 9 test)');
+ok(D.length === 111, 'deck has 111 cards (106 classic + 5 test)');
+ok(!D.some(d => d.a === 'hswap' || d.a === 'rev'), 'Hand Swap and Reverse are out of the deck');
 ok(count(d => d.t === 'm') === 20, '20 money cards');
 ok(D.filter(d => d.t === 'm').reduce((t, d) => t + d.v, 0) === 57, 'money adds up to $57M');
 ok(count(d => d.t === 'p') === 28, '28 properties');
 ok(count(d => d.t === 'w') === 11 && count(d => d.t === 'w' && d.multi) === 2, '11 property wilds, 2 of them rainbow');
 ok(count(d => d.t === 'r') === 13 && count(d => d.t === 'r' && d.multi) === 3, '13 rent cards, 3 of them any-color');
-const want = { brk: 2, no: 3, sly: 3, swap: 3, debt: 3, bday: 3, go: 10, house: 3, hotel: 2, dbl: 2, pick: 3, hswap: 2, skip: 2, rev: 2 };
+const want = { brk: 2, no: 3, sly: 3, swap: 3, debt: 3, bday: 3, go: 10, house: 3, hotel: 2, dbl: 2, pick: 3, skip: 2 };
 Object.entries(want).forEach(([a, n]) => ok(idOf(a).length === n, n + ' x ' + DE.ACT[a].n));
-ok(count(d => d.t === 'a' && !['pick', 'hswap', 'skip', 'rev'].includes(d.a)) === 34, '34 classic action cards');
+ok(count(d => d.t === 'a' && !['pick', 'skip'].includes(d.a)) === 34, '34 classic action cards');
 
 // ---- helpers ----
 function game(n) {
@@ -43,7 +44,7 @@ function endTurn(S) { const P = S.p[S.turn]; DE.apply(S, S.turn, { k: 'end', dis
   const S = game(4);
   const first = S.turn;
   ok(S.p.every((P, i) => P.h.length === (i === first ? 7 : 5)), 'deal: 5 cards each, first player then draws 2');
-  ok(S.deck.length === 115 - 4 * 5 - 2, 'deal: rest of the deck stays in the draw pile');
+  ok(S.deck.length === 111 - 4 * 5 - 2, 'deal: rest of the deck stays in the draw pile');
   ok(conserved(S), 'deal: every card is somewhere exactly once');
   { const Q = S.p[(first + 1) % 4]; S.disc.push(...Q.h); Q.h = []; }
   endTurn(S);
@@ -65,18 +66,6 @@ function endTurn(S) { const P = S.p[S.turn]; DE.apply(S, S.turn, { k: 'end', dis
   ok(conserved(S), 'Pickpocket: no card lost or duplicated');
   const S2 = game(2); const me2 = S2.turn, tp2 = 1 - me2; S2.disc.push(...S2.p[tp2].h); S2.p[tp2].h = []; give(S2, me2, idOf('pick')[0]);
   ok(!!DE.apply(S2, me2, { k: 'play', id: idOf('pick')[0], tp: tp2 }), 'Pickpocket is refused on an empty hand');
-}
-
-// ---- Hand Swap ----
-{
-  const S = game(3); const me = S.turn, tp = (me + 2) % 3; const id = idOf('hswap')[0];
-  give(S, me, id);
-  stripNo(S, tp);
-  const a = S.p[me].h.filter(x => x !== id), b = S.p[tp].h.slice();
-  ok(!DE.apply(S, me, { k: 'play', id, tp }), 'Hand Swap can be played');
-  ok(!DE.apply(S, tp, { k: 'ok', tgi: 0 }), 'target accepts');
-  ok(JSON.stringify(S.p[me].h) === JSON.stringify(b) && JSON.stringify(S.p[tp].h) === JSON.stringify(a), 'hands are swapped (the Hand Swap card itself is discarded)');
-  ok(conserved(S), 'Hand Swap: no card lost or duplicated');
 }
 
 // ---- Skip ----
@@ -111,28 +100,6 @@ function endTurn(S) { const P = S.p[S.turn]; DE.apply(S, S.turn, { k: 'end', dis
   ok(S.turn === nx, 'after a Noped Skip the next player still plays');
 }
 
-// ---- Reverse ----
-{
-  const S = game(4); const me = S.turn; const id = idOf('rev')[0];
-  give(S, me, id);
-  ok(!DE.apply(S, me, { k: 'play', id }), 'Reverse can be played with 4 players');
-  ok(S.dir === -1, 'direction flips');
-  endTurn(S);
-  ok(S.turn === (me + 3) % 4, 'play passes to the previous player');
-  const S2 = game(2); give(S2, S2.turn, id);
-  ok(!!DE.apply(S2, S2.turn, { k: 'play', id }), 'Reverse is refused with 2 players (it can still be banked)');
-  ok(!DE.apply(S2, S2.turn, { k: 'play', id, as: 'bank' }), 'Reverse can be banked');
-}
-{
-  // Reverse then Skip: the skip hits the new next player
-  const S = game(4); const me = S.turn; give(S, me, idOf('rev')[0]); give(S, me, idOf('skip')[0]);
-  const prev = (me + 3) % 4; stripNo(S, prev);
-  DE.apply(S, me, { k: 'play', id: idOf('rev')[0] }); DE.apply(S, me, { k: 'play', id: idOf('skip')[0] });
-  ok(S.pend && S.pend.tg[0].p === prev, 'after a Reverse, Skip targets the new next player');
-  DE.apply(S, prev, { k: 'ok', tgi: 0 }); endTurn(S);
-  ok(S.turn === (me + 2) % 4, 'Reverse + Skip passes two seats back');
-}
-
 // ---- many bot games: every card stays accounted for ----
 {
   let bad = 0, refused = 0, done = 0, seen = {};
@@ -151,7 +118,7 @@ function endTurn(S) { const P = S.p[S.turn]; DE.apply(S, S.turn, { k: 'end', dis
   }
   ok(!bad && !refused, '120 bot games (2 to 5 players, all levels): no refused moves, no lost cards');
   ok(done >= 115, 'bot games finish (' + done + '/120)');
-  ok(['pick', 'hswap', 'skip', 'rev'].every(a => seen[a] > 0), 'bots play every test card (' + ['pick', 'hswap', 'skip', 'rev'].map(a => a + ' ' + (seen[a] || 0)).join(', ') + ')');
+  ok(['pick', 'skip'].every(a => seen[a] > 0), 'bots play every test card (' + ['pick', 'skip'].map(a => a + ' ' + (seen[a] || 0)).join(', ') + ')');
 }
 
 console.log(fails ? fails + ' check(s) failed' : 'All checks passed');

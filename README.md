@@ -8,11 +8,9 @@ The live game stays in [birch97/deal-estate](https://github.com/birch97/deal-est
 | Card | Copies | Bank value | What it does |
 |---|---|---|---|
 | Pickpocket | 3 | $3M | Take one random card from the hand of a player you choose. Can be Noped. |
-| Hand Swap | 2 | $5M | Swap your whole hand with a player you choose. Can be Noped. |
 | Skip | 2 | $4M | The next player loses their next turn. With 2 players you go again. Can be Noped. |
-| Reverse | 2 | $1M | Turn order flips direction. Needs 3+ players (bank it in a 2-player game). |
 
-The deck is the classic 106 cards plus these 9, for 115. `npm run test:cards` checks the deck, the deal and every test card.
+The deck is the classic 106 cards plus these 5, for 111. `npm run test:cards` checks the deck, the deal and every test card.
 
 ## Profile and stats (lab)
 

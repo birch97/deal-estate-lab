@@ -59,8 +59,7 @@ player-hosted (P2P), now with checks that refuse a broken or forged game state.
 - **Play again with this table** after a game, and **Back to your game?** on the title screen after a restart.
 - **Watch a friend** from the Friends list when they are in a game.
 - **Earnable looks:** some dice, victory screens, hats and nameplates unlock from your stats (`UNLOCK` in
-  `cosmetics.js`). `?unlockall=1` unlocks everything for testing. The owner can give
-  chosen accounts every item from the lab server's `/admin` page (`docs/BACKEND.md`).
+  `cosmetics.js`). `?unlockall=1` unlocks everything for testing.
 - Name and chat filter catches spaced-out and look-alike spellings.
 - A smaller three.js build (`vendor/three.lab.min.js`, about 20% smaller; `npm run build:three`,
   `npm run check:three`).

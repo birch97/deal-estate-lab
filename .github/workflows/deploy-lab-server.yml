@@ -1,8 +1,7 @@
 # Deploys the LAB server (worker "deal-estate-lab", apart from the live game's) after the same checks pass on a local
 # copy first, so a broken server never goes live. Then checks the deployed address.
 # Needs two repository secrets (Settings > Secrets and variables > Actions): CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.
-# Optional: ADMIN_KEY (24 characters or more) turns on the owner's page at /admin (docs/BACKEND.md).
-# Without the first two the job stops at "Check secrets" and nothing is deployed.
+# Without them the job stops at "Check secrets" and nothing is deployed.
 name: Deploy lab server
 on:
   push:
@@ -29,8 +28,7 @@ jobs:
       - run: npm ci
       - name: Test on a local copy before deploying
         run: |
-          export ADMIN_KEY=local-test-key-0123456789abcdef
-          printf 'DEV_AUTH=1\nADMIN_KEY=%s\n' "$ADMIN_KEY" > .dev.vars
+          printf 'DEV_AUTH=1\n' > .dev.vars
           npx wrangler dev --port 8787 --ip 127.0.0.1 > wrangler.log 2>&1 &
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:8787/health && break; sleep 1; done
           node test/smoke.mjs http://127.0.0.1:8787 --dev || { tail -40 wrangler.log; exit 1; }
@@ -40,15 +38,6 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler deploy
-      - name: Set the owner's admin key
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
-        run: |
-          if [ -z "$ADMIN_KEY" ]; then echo "::notice::No ADMIN_KEY secret, so /admin stays as it was."; exit 0; fi
-          if [ ${#ADMIN_KEY} -lt 24 ]; then echo "::error::ADMIN_KEY must be 24 characters or more."; exit 1; fi
-          printf '%s' "$ADMIN_KEY" | npx wrangler secret put ADMIN_KEY
       - name: Check the live lab server
         run: |
           for i in $(seq 1 20); do curl -sf "$SERVER_URL/health" && break; sleep 3; done

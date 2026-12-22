@@ -10,7 +10,6 @@ MQTT relays (rooms and Quick Play only, no accounts or friends).
 | `/match` | `Matchmaker`, one | Holds the Quick Play queue and runs the countdowns. |
 | `/social` | `Social`, one | Accounts (Sign in with Apple), friends, requests, online status and invites. |
 | `/game/<id>` | `Game`, one per Quick Play game | Lab server only (`GAMES=1`): runs the game itself, sends each seat its own view. |
-| `/admin` | `Social` | The owner's page: gives chosen accounts every item. Off without `ADMIN_KEY`. |
 | `/health` | | Status JSON for the deploy check and `server-pick.js` (`lab`, `games`, `sid`). |
 
 All of it fits the free Workers plan (SQLite-backed Durable Objects, hibernating WebSockets).
@@ -43,23 +42,6 @@ The lab repo deploys its own worker, `deal-estate-lab` (`server/wrangler.jsonc`,
 locally, deploys, then checks the live lab server. It needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in this
 repo's secrets. Until it is deployed, the lab client keeps using the live server.
 
-## All items for chosen players
-
-The owner can unlock every Locker item, now and later, on any account.
-
-1. Once: add a repository secret `ADMIN_KEY` (a random password of 24 characters or more), then run **Deploy lab server**
-   from the Actions tab. To change the key, change the secret and run it again.
-2. Open `/admin` on the server's address, enter the key and the player's friend code (Friends tab, once signed in).
-   The same page lists flagged players and can take the flag back.
-
-An open app hears at once; others see it the next time they connect. It follows the account to a new phone and is erased
-with the account. After it is taken back, locked looks can't be picked again, but one already equipped stays on.
-
-- The flag is stored and changed only on the server. Which looks an app shows as locked is still decided on the player's
-  device, so anything sold for money needs its own server or App Store check.
-- Players must be signed in, which today works only in the iOS app (see "Later" for the website).
-- Tell App Review about it in the review notes: Apple doesn't allow undocumented features.
-
 ## Deploying
 
 `.github/workflows/deploy-server.yml` deploys on every push to `main` that touches `server/`, then smoke-tests the live address. It needs two **repository** secrets under Settings → Secrets and variables → Actions → *Repository secrets*:
@@ -73,10 +55,9 @@ Local development:
 
 ```bash
 cd server && npm install
-export ADMIN_KEY=local-test-key-0123456789abcdef
-printf 'DEV_AUTH=1\nADMIN_KEY=%s\n' "$ADMIN_KEY" > .dev.vars   # test sign-ins, local only; never set DEV_AUTH on the live server
+printf 'DEV_AUTH=1\n' > .dev.vars     # test sign-ins, local only; never set this on the live server
 npx wrangler dev                      # http://127.0.0.1:8787
-npm run smoke:local                   # rooms, Quick Play, accounts, friends, invites, all-items flag
+npm run smoke:local                   # rooms, Quick Play, accounts, friends, invites
 ```
 
 Open the game with `?devauth=1` and point `config.js` → `server` at the local address to try friends in a browser.

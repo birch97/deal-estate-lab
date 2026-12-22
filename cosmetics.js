@@ -839,9 +839,9 @@
     progAt = Date.now(); return prog;
   }
   const allOpen = /[?&]unlockall=1/.test(location.search);
-  // null when the look is free to use (always, by playing, or because the owner gave this account every item), else { goal, have, need }
+  // null when the look is free to use, else { goal, have, need }
   function lockOf(k, id) {
-    const u = !allOpen && UNLOCK[k] && UNLOCK[k][id]; if (!u || (window.SOCIAL && SOCIAL.allItems && SOCIAL.allItems())) return null;
+    const u = !allOpen && UNLOCK[k] && UNLOCK[k][id]; if (!u) return null;
     const have = progress()[u[0]] || 0; if (have >= u[1]) return null;
     return { goal: GOAL[u[0]](u[1]), have, need: u[1] };
   }

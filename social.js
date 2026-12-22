@@ -5,7 +5,6 @@
      SOCIAL.available            server configured
      SOCIAL.canApple()           Sign in with Apple can run here (the iOS app)
      SOCIAL.signedIn / me / state  { me:{aid,code,name,hue,av}, friends:[...], inReq:[...], outReq:[...] }
-     SOCIAL.allItems()           the owner gave this account every item (set on the server, see docs/BACKEND.md)
      SOCIAL.on('change' | 'invite' | 'note' | 'err' | 'auth', f)
      SOCIAL.start(profile)  SOCIAL.signInApple(profile)  SOCIAL.signOut()  SOCIAL.deleteAccount()
      SOCIAL.add(code)  accept(aid)  decline(aid)  cancel(aid)  remove(aid)  invite(aid, room)  seen(aid)
@@ -35,10 +34,6 @@
     canApple() { return native() && !!plugin(); },
     on(ev, f) { (subs[ev] = subs[ev] || []).push(f); return () => { subs[ev] = subs[ev].filter(x => x !== f); }; },
   };
-  // Remembered next to the sign-in token so it still holds offline; signing out removes the token, and with it this.
-  const ALL = () => TOK() + '-all';
-  S.allItems = () => !!ls.get(TOK()) && ls.get(ALL()) === '1';
-  function setAll(on) { if (S.allItems() === on) return; ls.set(ALL(), on ? '1' : null); fire('items', on); }
   function setConn(c) { if (S.conn !== c) { S.conn = c; fire('change'); } }
   function raw(o) { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(o)); return true; } return false; }
   function connect() {
@@ -63,7 +58,7 @@
       case 'authed': {
         const first = !!m.tok;
         if (m.tok) { tok = m.tok; ls.set(TOK(), tok); }
-        setAll(!!m.me.all); pendingAuth = null; S.busy = false; S.signedIn = true; S.me = m.me; setConn('on');
+        pendingAuth = null; S.busy = false; S.signedIn = true; S.me = m.me; setConn('on');
         // a new sign-in to an existing account brings its player back; otherwise this device's player is saved
         if (first && m.fresh === false) fire('adopt', m.me); else if (prof) raw(Object.assign({ t: 'prof' }, prof));
         raw({ t: 'status', st: st.st, room: st.room, g: st.g || '' });
@@ -78,7 +73,7 @@
         if (!/signed-out|deleted/.test(m.why) || !wasIn) fire('err', m.why && /^apple/.test(m.why) ? 'Apple sign-in didn’t go through. Try again.' : 'Couldn’t sign in. Try again.');
         fire('change'); return;
       }
-      case 'state': S.state = m; S.me = m.me; setAll(!!m.me.all); fire('change'); return;
+      case 'state': S.state = m; S.me = m.me; fire('change'); return;
       case 'invite': fire('invite', m); return;
       case 'note': fire('note', m); return;
       case 'err': fire('err', m.msg); return;

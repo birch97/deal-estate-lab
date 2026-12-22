@@ -6,7 +6,7 @@
   const FD = '"Lilita One", "Arial Black", sans-serif';
   const FT = '"Nunito", "Segoe UI", Arial, sans-serif';
   const MONEY = { 1: ['#e9dcc0', '#8a6d3b'], 2: ['#f3c4cf', '#a8334f'], 3: ['#cfe8c4', '#2f7a2c'], 4: ['#c4def3', '#21609c'], 5: ['#dcc9f0', '#5b3b93'], 10: ['#f6d48a', '#9a5b05'] };
-  const ACOL = { brk: '#1d1a3a', no: '#c62828', sly: '#2b6cb0', swap: '#00897b', debt: '#5d4037', bday: '#d81b60', go: '#2e7d32', house: '#388e3c', hotel: '#b71c1c', dbl: '#ef6c00', pick: '#6a1b9a', hswap: '#0d47a1', skip: '#37474f', rev: '#f57f17' };
+  const ACOL = { brk: '#1d1a3a', no: '#c62828', sly: '#2b6cb0', swap: '#00897b', debt: '#5d4037', bday: '#d81b60', go: '#2e7d32', house: '#388e3c', hotel: '#b71c1c', dbl: '#ef6c00', pick: '#6a1b9a', skip: '#37474f' };
 
   function rr(x, y, w, h, r, g) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
   function lum(hex) { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114); }
@@ -59,15 +59,11 @@
     hotel(g, x, y, s) { g.fillRect(x - s * .8, y - s, s * 1.6, s * 1.9); g.save(); g.globalCompositeOperation = 'destination-out'; for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) g.fillRect(x - s * .6 + c * s * .45, y - s * .8 + r * s * .42, s * .25, s * .25); g.restore(); },
     // a card being lifted out of a pocket
     pocket(g, x, y, s) { g.beginPath(); g.moveTo(x - s * .85, y - s * .1); g.lineTo(x + s * .85, y - s * .1); g.lineTo(x + s * .7, y + s * .75); g.quadraticCurveTo(x, y + s * 1.05, x - s * .7, y + s * .75); g.closePath(); g.fill(); g.save(); g.translate(x + s * .15, y - s * .45); g.rotate(.35); rr(-s * .32, -s * .5, s * .64, s * .9, 5, g); g.lineWidth = s * .12; g.stroke(); g.restore(); },
-    // two fanned hands of cards trading places
-    hands(g, x, y, s) { g.lineWidth = s * .12; [-1, 1].forEach(d => { for (let i = 0; i < 3; i++) { g.save(); g.translate(x + d * s * .48, y + s * .15); g.rotate(d * (.15 + i * .25) - d * .3); rr(-s * .22, -s * .55, s * .44, s * .7, 4, g); g.fill(); g.restore(); } }); g.beginPath(); g.arc(x, y - s * .55, s * .45, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); g.beginPath(); g.moveTo(x + s * .36, y - s * .85); g.lineTo(x + s * .44, y - s * .68); g.lineTo(x + s * .22, y - s * .64); g.stroke(); },
     // fast-forward arrows past a bar
     skip(g, x, y, s) { [-1, 0].forEach(i => { g.beginPath(); g.moveTo(x + i * s * .75 - s * .2, y - s * .6); g.lineTo(x + i * s * .75 + s * .5, y); g.lineTo(x + i * s * .75 - s * .2, y + s * .6); g.closePath(); g.fill(); }); g.fillRect(x + s * .55, y - s * .6, s * .22, s * 1.2); },
-    // circular arrows
-    rev(g, x, y, s) { g.lineWidth = s * .2; g.lineCap = 'round'; [0, Math.PI].forEach(a0 => { g.beginPath(); g.arc(x, y, s * .7, a0 + .35, a0 + Math.PI - .35); g.stroke(); const a = a0 + Math.PI - .35, ex = x + Math.cos(a) * s * .7, ey = y + Math.sin(a) * s * .7; g.beginPath(); g.moveTo(ex + Math.cos(a - 2.2) * s * .38, ey + Math.sin(a - 2.2) * s * .38); g.lineTo(ex, ey); g.lineTo(ex + Math.cos(a + .6) * s * .38, ey + Math.sin(a + .6) * s * .38); g.stroke(); }); },
     x2(g, x, y, s) { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = (s * 1.4) + 'px ' + FD; g.fillText('×2', x, y + 4); },
   };
-  const AICON = { brk: 'crown', no: 'stop', sly: 'hand', swap: 'swap', debt: 'case', bday: 'balloon', go: 'coins', house: 'house', hotel: 'hotel', dbl: 'x2', pick: 'pocket', hswap: 'hands', skip: 'skip', rev: 'rev' };
+  const AICON = { brk: 'crown', no: 'stop', sly: 'hand', swap: 'swap', debt: 'case', bday: 'balloon', go: 'coins', house: 'house', hotel: 'hotel', dbl: 'x2', pick: 'pocket', skip: 'skip' };
 
   function drawFace(id, cv) {
     const d = D[id]; const g = cv.getContext('2d');

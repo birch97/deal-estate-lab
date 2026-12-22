@@ -42,7 +42,7 @@
   };
 
   // the lab build saves its games under its own key, so the live game never loads a game with the test cards
-  const SAVE_KEY = (window.DE_CONFIG || {}).lab ? 'de-lab-save-' : 'de-save-';
+  const SAVE_KEY = (window.DE_CONFIG || {}).lab ? 'de-lab2-save-' : 'de-save-'; // lab2: the deck changed, so older lab saves are skipped
   // The player id lasts across app restarts (localStorage), so a player whose app was closed gets their seat back.
   // A second tab open at the same time gets an id of its own, so two tabs never fight over one seat.
   let myPid = (() => {
@@ -95,7 +95,7 @@
           case 'set': [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.28, 'triangle', 0.12, i * 0.09)); break;
           case 'win': [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => this.tone(f, 0.35, 'triangle', 0.14, i * 0.13)); break;
           case 'no': this.tone(180, 0.35, 'sawtooth', 0.08, 0, 90); break;
-          case 'stole': case 'brk': case 'sly': case 'swap': case 'pick': case 'picked': case 'hswap': case 'hswapped': case 'skip': case 'skipped': case 'rev': this.noise(0.35, 0.3, 900); this.tone(700, 0.3, 'sine', 0.08, 0, 200); break;
+          case 'stole': case 'brk': case 'sly': case 'swap': case 'pick': case 'picked': case 'skip': case 'skipped': this.noise(0.35, 0.3, 900); this.tone(700, 0.3, 'sine', 0.08, 0, 200); break;
           case 'turn': this.tone(880, 0.18, 'sine', 0.1); this.tone(1175, 0.3, 'sine', 0.1, 0.12); break;
           case 'go': case 'draw': this.noise(0.08, 0.3, 3500); this.noise(0.08, 0.3, 3500, 0.1); break;
           case 'build': this.tone(392, .1, 'square', .06); this.tone(523, .2, 'square', .06, .08); break;
@@ -294,7 +294,7 @@
     const wasHidden = new Set([...old.d, ...Object.values(old.h).flat()]);
     const shown = [...seen].filter(id => wasHidden.has(id) && !Object.values(old.h).flat().includes(id));
     shown.forEach(id => { const sp = spare.find(x => !x.used); if (sp && window.SCENE && SCENE.swapCards) { sp.used = 1; SCENE.swapCards(id, sp.id); const k = pile.indexOf(id); if (k >= 0) pile[k] = sp.id; } });
-    // hands that grew draw from the top of the pile (or take a card that just left someone's hand: Pickpocket, Hand Swap)
+    // hands that grew draw from the top of the pile (or take a card that just left someone's hand: Pickpocket)
     const loose = spare.filter(x => !x.used).map(x => x.id);
     V.p.forEach(P => {
       const h = nh[P.id]; if (!h) return;
@@ -740,9 +740,8 @@
     if (d.t === 'a') {
       const a = d.a; let ok = can, why = '';
       const lab = { go: 'Play: draw 2 cards', debt: 'Play: pick who pays ' + money(5), bday: 'Play: everyone pays ' + money(2), sly: 'Play: pick a property to swipe', swap: 'Play: pick a swap', brk: 'Play: pick a set to take over', house: 'Play: build a House', hotel: 'Play: build a Hotel',
-        pick: 'Play: pick who to pickpocket', hswap: 'Play: pick who to swap hands with', skip: 'Play: skip ' + (S.p[DE.nextSeat(S, seat())] || {}).n, rev: 'Play: reverse turn order' }[a];
+        pick: 'Play: pick who to pickpocket', skip: 'Play: skip ' + (S.p[DE.nextSeat(S, seat())] || {}).n }[a];
       if (a === 'pick' && !O.some(i => S.p[i].h.length)) { ok = false; why = 'nobody has cards'; }
-      if (a === 'rev' && S.p.length < 3) { ok = false; why = 'needs 3+ players'; }
       if (a === 'sly' && !O.some(i => looseCards(i).length)) { ok = false; why = 'nothing to swipe'; }
       if (a === 'swap' && (!O.some(i => looseCards(i).length) || !looseCards(seat()).length)) { ok = false; why = 'no loose properties'; }
       if (a === 'brk' && !O.some(i => S.p[i].s.some(isFull))) { ok = false; why = 'no complete sets out'; }
@@ -777,10 +776,10 @@
   }
   async function actFlow(id, a) {
     const P = myP(), O = opps();
-    if (a === 'go' || a === 'bday' || a === 'skip' || a === 'rev') return send({ k: 'play', id });
-    if (a === 'pick' || a === 'hswap') {
-      const bs = O.map(i => { const Q = S.p[i]; return { label: Q.n, dot: hsl(Q.hu), right: Q.h.length + ' card' + (Q.h.length === 1 ? '' : 's') + ' in hand', value: { tp: i }, disabled: a === 'pick' && !Q.h.length }; });
-      const v = await pick({ title: a === 'pick' ? 'Pickpocket who?' : 'Swap hands with who?', sub: a === 'pick' ? 'You take one of their hand cards at random. They can Nope it.' : 'You get their whole hand, they get yours. You have ' + (P.h.length - 1) + ' other card' + (P.h.length === 2 ? '' : 's') + '. They can Nope it.', buttons: bs });
+    if (a === 'go' || a === 'bday' || a === 'skip') return send({ k: 'play', id });
+    if (a === 'pick') {
+      const bs = O.map(i => { const Q = S.p[i]; return { label: Q.n, dot: hsl(Q.hu), right: Q.h.length + ' card' + (Q.h.length === 1 ? '' : 's') + ' in hand', value: { tp: i }, disabled: !Q.h.length }; });
+      const v = await pick({ title: 'Pickpocket who?', sub: 'You take one of their hand cards at random. They can Nope it.', buttons: bs });
       if (v) send({ k: 'play', id, tp: v.tp }); return;
     }
     if (a === 'debt') { const tp = await pickPlayer('Who owes you ' + money(5) + '?', 'They can answer with Nope!'); if (tp != null) send({ k: 'play', id, tp }); return; }
@@ -843,7 +842,6 @@
       if (pd.k === 'swap') { title = A.n + ' wants to swap'; subHtml = 'Their ' + propChip(A, pd.mc) + ' for your ' + propChip(P, pd.tc) + '.'; ok = 'Accept the swap'; }
       if (pd.k === 'brk') { title = 'Hostile Takeover!'; sub = A.n + ' wants your complete ' + COL[pd.c].n + ' set.'; ok = 'Hand it over'; }
       if (pd.k === 'pick') { title = A.n + ' is picking your pocket'; sub = 'They take one random card from your hand.'; ok = 'Let it go'; }
-      if (pd.k === 'hswap') { title = 'Hand Swap!'; sub = A.n + ' wants to trade their ' + A.h.length + ' card' + (A.h.length === 1 ? '' : 's') + ' for your ' + P.h.length + '.'; ok = 'Swap hands'; }
       if (pd.k === 'skip') { title = A.n + ' is skipping you'; sub = 'You lose your next turn.'; ok = 'Accept the skip'; }
       if (t.n && pd.k !== 'pay') { if (subHtml) subHtml += ' Your Nope! was Noped back.'; else sub = (sub ? sub + ' ' : '') + 'Your Nope! was Noped back.'; }
     } else {
@@ -997,14 +995,12 @@
       justFirst = e.k === 'first';
       if (e.k === 'no') banner('Nope!', P ? P.n : '');
       if (e.k === 'brk') banner('Takeover!', P ? P.n + ' strikes' : '');
-      if (e.k === 'hswapped') banner('Hand Swap!', P && S.p[e.x] ? P.n + ' ⇄ ' + S.p[e.x].n : '');
-      if (e.k === 'rev') banner('Reverse!', 'Turn order flipped');
       if (e.k === 'skipped') banner('Skipped!', P ? (e.p === me ? 'You lose this turn' : P.n + ' loses a turn') : '');
       if (e.k === 'picked' && e.x && typeof e.x === 'object') {
         if (e.p === me) toast('You pickpocketed ' + cardName(e.x.c), null, P && P.hu);
         else if (e.x.t === me) toast((P ? P.n : 'Someone') + ' took your ' + cardName(e.x.c), 'err');
       }
-      if (e.p >= 0) { const rk = { picked: 'cheer', hswapped: 'cheer', skipped: 'sad', rev: 'wave', skip: 'wave', stole: 'cheer', set: 'cheer', win: 'cheer', first: 'cheer', no: 'cheer', brk: 'wave', paid: 'sad', turn: 'wave', rent: 'wave', debt: 'wave', bday: 'cheer' }[e.k]; if (rk) SCENE.react(e.p, rk); }
+      if (e.p >= 0) { const rk = { picked: 'cheer', skipped: 'sad', skip: 'wave', stole: 'cheer', set: 'cheer', win: 'cheer', first: 'cheer', no: 'cheer', brk: 'wave', paid: 'sad', turn: 'wave', rent: 'wave', debt: 'wave', bday: 'cheer' }[e.k]; if (rk) SCENE.react(e.p, rk); }
       botEmoteFor(e);
       if (e.k === 'dice') { SCENE.rollDie(e.p, e.x); if (e.p === me) rolling = false; }
       if (e.k === 'tie') setTimeout(() => banner('Tie!', 'Tied players roll again'), 1300);
@@ -1045,7 +1041,6 @@
     else if (S.ph === 'roll') txt = 'Rolling for first turn';
     else if (S.turn === me) txt = 'Your turn ' + pips + (S.plays >= 3 ? ' End your turn' : ' ' + (3 - S.plays) + ' play' + (3 - S.plays === 1 ? '' : 's') + ' left');
     else txt = esc(S.p[S.turn].n) + '’s turn ' + pips;
-    if (S.ph === 'play' && S.dir === -1) txt += ' <span title="Turn order is reversed">↺</span>';
     if (S.ph === 'play') txt += ` <span class="piles" title="Cards left in the draw pile${S.disc.length ? '. Last discard: ' + esc(cardName(S.disc[S.disc.length - 1])) : ''}">Pile ${S.deck.length}</span>`;
     if (me < 0) txt = 'Watching · ' + txt;
     if (me >= 0 && S.p[me].afk && S.ph === 'play') txt = 'A bot is playing for you. Play any card to take back over.';
@@ -1578,6 +1573,7 @@
     });
     SOCIAL.on('auth', a => { if (a.first) toast('Signed in. Share your friend code to add friends'); backupSync(); });
     SOCIAL.on('invite', m => { if (!AGE.minor && PREF.invites) showInvite(m); });
+    SOCIAL.on('items', on => { if (on) toast('Every Locker item is unlocked on your account'); if (window.LOCKER) LOCKER.refresh(); });
     SOCIAL.on('note', m => { toast(m.msg); if (m.kind === 'req') SND.play('chat'); });
     SOCIAL.on('err', msg => toast(msg, 'err'));
     if (!AGE.minor) SOCIAL.start({ name: myName, hue: myHue, av: myAv });
@@ -1747,7 +1743,7 @@
       <h3>Money and paying</h3><ul><li>Money and action cards can be banked for their value. Properties can’t.</li><li>When you owe, pay from your bank and table properties, never from your hand. No change is given.</li><li>If you can’t cover it, you pay everything you have. The Rainbow Wild has no cash value.</li></ul>
       <h3>Sets and rent</h3><ul><li>Each color needs a set size shown on its card (2 to 4). Rent grows with each card you own.</li><li>A two-color Rent card charges <b>every</b> player. The any-color Rent charges one player.</li><li>Double Rent doubles a Rent card you play and counts as a play. You can stack two.</li><li>House adds $3M, Hotel adds $4M, on complete sets (not Transit or Utilities).</li></ul>
       <h3>Actions</h3><ul><li><b>Swipe:</b> take one property not in a complete set.</li><li><b>Swap:</b> trade one of your loose properties for one of theirs.</li><li><b>Hostile Takeover:</b> take a complete set, buildings included.</li><li><b>Collect Debt:</b> one player pays $5M. <b>Party Time!:</b> everyone pays $2M.</li><li><b>Payday:</b> draw 2 more cards.</li><li><b>Nope!:</b> cancel an action against you. Nopes can be Noped back.</li></ul>
-      <h3>Test cards</h3><ul><li><b>Pickpocket:</b> take one random card from a player’s hand.</li><li><b>Hand Swap:</b> trade your whole hand for another player’s.</li><li><b>Skip:</b> the next player loses their next turn. With 2 players, you go again.</li><li><b>Reverse:</b> turn order flips direction (3+ players).</li><li>All four can be Noped except Reverse.</li></ul>
+      <h3>Test cards</h3><ul><li><b>Pickpocket:</b> take one random card from a player’s hand.</li><li><b>Skip:</b> the next player loses their next turn. With 2 players, you go again.</li><li>Both can be Noped.</li></ul>
       <h3>Online</h3><p><b>Quick Play</b> matches you with other players. Once someone is found, a short countdown starts (it restarts if another player joins), then bots fill any empty seats. Or create a room and send the code to friends.</p><p>The game keeps going if someone drops: after a short time away, a bot plays their moves until they return. If a player leaves, a bot takes their seat.</p>
       <h3>Bots</h3><p>Pick Easy, Medium or Hard before you play. In an online lobby the host can tap a bot’s level to change it. Easy plays every card as it comes. Medium plans each play and pays without giving up its best sets. Hard plans its whole turn, holds loose properties back so they can’t be swiped, keeps cash in the bank as a shield, counts the Nope! cards already played and goes after whoever is closest to winning.</p></div>`
     });

@@ -721,7 +721,7 @@
   function describe(d) {
     if (d.t === 'm') return 'Money. Bank it to pay debts and rent.';
     if (d.t === 'p') return COL[d.c].n + ' property. ' + COL[d.c].sz + ' make a full set. Worth ' + money(d.v) + ' as payment.';
-    if (d.t === 'w') return d.multi ? 'Counts as any color. Can’t be used to pay.' : 'Counts as ' + COL[d.cs[0]].n + ' or ' + COL[d.cs[1]].n + '. You can flip it on your turn.';
+    if (d.t === 'w') return d.multi ? 'Counts as any color. Has no cash value, but you hand it over if you can’t pay a charge in full.' : 'Counts as ' + COL[d.cs[0]].n + ' or ' + COL[d.cs[1]].n + '. You can flip it on your turn.';
     if (d.t === 'r') return d.multi ? 'Charge one player rent for any color you own.' : 'Every other player pays rent for one of these colors.';
     return ACT[d.a].d;
   }
@@ -837,7 +837,7 @@
     const what = pd.k === 'pay' ? (D[pd.card].t === 'r' ? COL[pd.c].n + ' rent' : D[pd.card].a === 'bday' ? 'Party Time!' : 'Collect Debt') : DE.PEND_WORD[pd.k];
     let title, sub, subHtml, ok;
     if (t.turn === 't') {
-      if (pd.k === 'pay') { title = A.n + ' wants ' + money(t.amt); sub = 'For ' + what + (t.n ? '. Your Nope! was Noped back.' : '.'); ok = payables(P).length ? 'Choose cards to pay' : 'Pay nothing (you have no assets)'; }
+      if (pd.k === 'pay') { title = A.n + ' wants ' + money(t.amt); sub = 'For ' + what + (t.n ? '. Your Nope! was Noped back.' : '.'); ok = payables(P).length || DE.rainbows(P).length ? 'Choose cards to pay' : 'Pay nothing (you have no assets)'; }
       if (pd.k === 'sly') { title = A.n + ' is swiping your ' + cardName(pd.tc); subHtml = 'Your ' + propChip(P, pd.tc) + ' goes to ' + esc(A.n) + '.'; ok = 'Let it go'; }
       if (pd.k === 'swap') { title = A.n + ' wants to swap'; subHtml = 'Their ' + propChip(A, pd.mc) + ' for your ' + propChip(P, pd.tc) + '.'; ok = 'Accept the swap'; }
       if (pd.k === 'brk') { title = 'Hostile Takeover!'; sub = A.n + ' wants your complete ' + COL[pd.c].n + ' set.'; ok = 'Hand it over'; }
@@ -853,14 +853,15 @@
     const v = await pick({ kind: 'resp', key, title, sub, subHtml, card: pd.card, buttons: bs, cancel: false });
     if (!v) return;
     if (v === 'no') return send({ k: 'no', tgi: w.tgi });
-    if (t.turn === 't' && pd.k === 'pay' && payables(P).length) {
-      const cards = payables(P).map(id => ({ id, label: P.b.includes(id) ? 'Bank' : 'Property' }));
-      const all = cards.length, tot = cards.reduce((s, c) => s + D[c.id].v, 0);
+    if (t.turn === 't' && pd.k === 'pay' && (payables(P).length || DE.rainbows(P).length)) {
+      const tot = DE.assetTotal(P), rb = tot < t.amt ? DE.rainbows(P) : [];   // short: Rainbow Wilds go too
+      const cards = payables(P).concat(rb).map(id => ({ id, label: P.b.includes(id) ? 'Bank' : 'Property' }));
+      const all = cards.length;
       const ids = await pick({
-        kind: 'resp', key, title: 'Pay ' + A.n + ' ' + money(t.amt), sub: tot < t.amt ? 'You don’t have enough, so you pay everything you can.' : 'No change is given. Hand cards can’t be used.',
-        cards, cancel: false, multi: { pre: tot <= t.amt ? cards.map((_, i) => i) : [], auto: () => DE.choosePay(S, seat(), t.amt), status: s => { const sum = s.reduce((a, id) => a + D[id].v, 0); return { text: money(sum) + ' of ' + money(t.amt), label: 'Pay ' + money(sum), ok: sum >= t.amt || s.length === all }; } }
+        kind: 'resp', key, title: 'Pay ' + A.n + ' ' + money(t.amt), sub: tot < t.amt ? 'You don’t have enough, so you hand over everything' + (rb.length ? ', Rainbow Wilds included.' : '.') : 'No change is given. Hand cards can’t be used.',
+        cards, cancel: false, multi: { pre: tot <= t.amt ? cards.map((_, i) => i) : [], auto: () => DE.choosePay(S, seat(), t.amt).concat(rb), status: s => { const sum = s.reduce((a, id) => a + D[id].v, 0); return { text: money(sum) + ' of ' + money(t.amt), label: sum || !rb.length ? 'Pay ' + money(sum) : 'Hand over', ok: sum >= t.amt || s.length === all }; } }
       });
-      if (!ids) return; return send({ k: 'ok', tgi: w.tgi, pay: ids });
+      if (!ids) return; return send({ k: 'ok', tgi: w.tgi, pay: ids.filter(id => D[id].v > 0) });   // the engine adds the Rainbow Wilds
     }
     send({ k: 'ok', tgi: w.tgi, pay: [] });
   }
@@ -1753,7 +1754,7 @@
       <p><button class="pri" id="bGuided" type="button">Play a guided game with tips</button></p>
       <p><b>Goal:</b> be the first to own <b>three complete property sets</b> of different colors.</p>
       <h3>Your turn</h3><ul><li>Draw 2 cards (5 if your hand is empty).</li><li>Play up to <b>3 cards</b>: bank money, lay down properties, or play actions.</li><li>End your turn with no more than 7 cards; discard the extra.</li><li>Moving a wild card between your colors is free.</li></ul>
-      <h3>Money and paying</h3><ul><li>Money and action cards can be banked for their value. Properties can’t.</li><li>When you owe, pay from your bank and table properties, never from your hand. No change is given.</li><li>If you can’t cover it, you pay everything you have. The Rainbow Wild has no cash value.</li></ul>
+      <h3>Money and paying</h3><ul><li>Money and action cards can be banked for their value. Properties can’t.</li><li>When you owe, pay from your bank and table properties, never from your hand. No change is given.</li><li>If you can’t cover it, you pay everything you have. That includes Rainbow Wilds, even though they have no cash value.</li></ul>
       <h3>Sets and rent</h3><ul><li>Each color needs a set size shown on its card (2 to 4). Rent grows with each card you own.</li><li>A two-color Rent card charges <b>every</b> player. The any-color Rent charges one player.</li><li>Double Rent doubles a Rent card you play and counts as a play. You can stack two.</li><li>House adds $3M, Hotel adds $4M, on complete sets (not Transit or Utilities).</li></ul>
       <h3>Actions</h3><ul><li><b>Swipe:</b> take one property not in a complete set.</li><li><b>Swap:</b> trade one of your loose properties for one of theirs.</li><li><b>Hostile Takeover:</b> take a complete set, buildings included.</li><li><b>Collect Debt:</b> one player pays $5M. <b>Party Time!:</b> everyone pays $2M.</li><li><b>Payday:</b> draw 2 more cards.</li><li><b>Nope!:</b> cancel an action against you. Nopes can be Noped back.</li></ul>
       <h3>Test cards</h3><ul><li><b>Pickpocket:</b> take one random card from a player’s hand.</li><li><b>Skip:</b> the next player loses their next turn. With 2 players, you go again.</li><li>Both can be Noped.</li></ul>

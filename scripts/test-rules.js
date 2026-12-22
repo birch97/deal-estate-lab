@@ -101,6 +101,33 @@ const setOfC = (P, c) => P.s.find(s => s.c === c);
   ok(DE.apply(S, 0, { k: 'play', id: act('go') }) !== null, 'plays: no fourth play in a turn');
 }
 
+// ---- paying when short: Rainbow Wilds go too ----
+{
+  const [rb1, rb2] = ids(d => d.t === 'w' && d.multi), london = prop('db', 0);
+  const on = (P, id) => P.s.some(s => s.k.includes(id));
+  // player 0 collects $5M from player 1, whose table is set up by `lay1`; returns the answer to paying `pay`
+  const debt = (lay1, pay) => {
+    const S = table(2); lay1(S); hand(S, 0, act('debt'));
+    DE.apply(S, 0, { k: 'play', id: act('debt'), tp: 1 });
+    const w = DE.waiting(S).find(x => x.who === 1);
+    return { S, err: DE.apply(S, 1, { k: 'ok', tgi: w.tgi, pay: pay || DE.choosePay(S, 1, 5) }) };
+  };
+  let r = debt(S => lay(S, 1, 'db', london, rb1));
+  ok(r.err === null && !r.S.p[1].s.length && on(r.S.p[0], london) && on(r.S.p[0], rb1), 'short: owing $5M with London and a Rainbow Wild loses both');
+  ok(r.S.log.some(e => e.m === 'P1 pays $4M and a Rainbow Wild to P0'), 'short: the log names the Rainbow Wild');
+  r = debt(S => { lay(S, 1, 'db', london, rb1); bank(S, 1, money(1)[0]); });
+  ok(r.err === null && on(r.S.p[1], rb1) && !on(r.S.p[1], london), 'short: paying exactly $5M keeps the Rainbow Wild');
+  r = debt(S => { lay(S, 1, 'db', london, rb1); bank(S, 1, money(5)[0]); });
+  ok(r.err === null && on(r.S.p[1], rb1) && on(r.S.p[1], london), 'short: a bank that covers it keeps both');
+  r = debt(S => { lay(S, 1, 'gr', rb1); lay(S, 1, 'rd', rb2); });
+  ok(r.err === null && !r.S.p[1].s.length && on(r.S.p[0], rb1) && on(r.S.p[0], rb2), 'short: with only Rainbow Wilds, both go');
+  r = debt(S => { lay(S, 1, 'db', london, rb1); bank(S, 1, money(1)[0]); }, [london]);
+  ok(r.err !== null && on(r.S.p[1], london), 'short: $4M is refused while $5M is there to pay');
+  const wild = ids(d => d.t === 'w' && !d.multi && d.cs.includes('db'))[0];
+  r = debt(S => lay(S, 1, 'db', london, wild), [london]);
+  ok(r.err !== null, 'short: a two-colour wild counts, so London alone is refused');
+}
+
 // ---- wilds ----
 {
   const S = table(2);

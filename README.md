@@ -59,26 +59,14 @@ player-hosted (P2P), now with checks that refuse a broken or forged game state.
 - **Play again with this table** after a game, and **Back to your game?** on the title screen after a restart.
 - **Watch a friend** from the Friends list when they are in a game.
 - **Earnable looks:** some dice, victory screens, hats and nameplates unlock from your stats (`UNLOCK` in
-  `cosmetics.js`). `?unlockall=1` unlocks everything for testing, and promo codes unlock them for players (below).
+  `cosmetics.js`). `?unlockall=1` unlocks everything for testing.
 - Name and chat filter catches spaced-out and look-alike spellings.
 - A smaller three.js build (`vendor/three.lab.min.js`, about 20% smaller; `npm run build:three`,
   `npm run check:three`).
 
-## Promo codes (lab)
-
-Profile → Settings → **Promo codes** takes a code and unlocks items without earning them. `codes.js` holds the list; its
-header explains every field.
-
-- Codes are stored as hashes because this repository is public. Don't write a code in a file, commit or pull request.
-- Add one: `npm run code:new -- <the code>`, then paste the line into `LIST` in `codes.js`. `from` and `until` make it
-  limited-time; `opens` picks the items, or `'*'` for all of them. The iOS app needs an update to learn a new code.
-- Items stay unlocked after a code ends. Deleting its entry takes them back, for everyone who used it.
-- The check runs on the player's device, so it suits free items only. Paid items need a server or App Store check.
-- Redeemed codes are kept on the device (`de-codes`) and in the account backup. `npm run test:codes` checks the rules.
-
 ## Tests
 
-`npm test` runs the rules, cards, stats, promo code, brand and three.js checks. `.github/workflows/tests.yml` runs them on every
+`npm test` runs the rules, cards, stats, brand and three.js checks. `.github/workflows/tests.yml` runs them on every
 push and pull request, plus the server smoke test against `wrangler dev`.
 
 ---

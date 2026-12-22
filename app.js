@@ -1193,7 +1193,6 @@
       openTab: t => { setTab(t); },
       info: () => showInfo(),
       rules: () => showRules(),
-      redeemed: () => { SND.play('set'); backupSoon(0); },
       version: () => 'Deal Estate' + ((window.DE_CONFIG || {}).lab ? ' Lab' : '') + ' \u00b7 ' + ((document.querySelector('script[src*="app.js"]') || {}).src || '').replace(/.*v=/, ''),
       settings: () => ({ botLv, botN, snd: SND.on, chatPop: CHAT.pops, blocked: CHAT.blockedNames.size, ...PREF }),
       setSetting: (k, v) => {
@@ -1550,16 +1549,13 @@
   async function backupSync() {
     if (!window.SOCIAL || !SOCIAL.signedIn || !SOCIAL.load) return;
     const st = await SOCIAL.load('stats'); if (st && st.v && window.STATS && STATS.merge) { const n = STATS.merge(st.v); if (n) toast(n + ' game' + (n === 1 ? '' : 's') + ' from your account added to your stats'); }
-    // redeemed promo codes travel with the Locker backup; both sides' codes are kept, whichever copy is newer
-    const lo = await SOCIAL.load('locker'); if (lo && lo.v && window.CODES) { try { CODES.merge(JSON.parse(lo.v).codes); } catch (e) { } }
-    const mine = +(ls.get('de-loadout-at') || 0);
+    const lo = await SOCIAL.load('locker'), mine = +(ls.get('de-loadout-at') || 0);
     if (lo && lo.v && lo.at > mine && window.LOADOUT && LOADOUT.restore(lo.v)) { ls.set('de-loadout-at', String(lo.at)); applyLoadout(); syncMe(); }
     backupSoon(0);
   }
-  const lockerBackup = () => { const o = JSON.parse(LOADOUT.dump()); if (window.CODES) o.codes = CODES.dump(); return JSON.stringify(o); };
   function backupSoon(ms) {
     clearTimeout(backupT);
-    backupT = setTimeout(() => { if (!window.SOCIAL || !SOCIAL.signedIn) return; if (window.STATS && STATS.dump) SOCIAL.save('stats', STATS.dump()); if (window.LOADOUT && LOADOUT.dump) SOCIAL.save('locker', lockerBackup()); }, ms == null ? 5000 : ms);
+    backupT = setTimeout(() => { if (!window.SOCIAL || !SOCIAL.signedIn) return; if (window.STATS && STATS.dump) SOCIAL.save('stats', STATS.dump()); if (window.LOADOUT && LOADOUT.dump) SOCIAL.save('locker', LOADOUT.dump()); }, ms == null ? 5000 : ms);
   }
   if (window.STATS && STATS.on) STATS.on(() => backupSoon());
   function setupSocial() {

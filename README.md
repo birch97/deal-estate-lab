@@ -46,6 +46,20 @@ On the lab server, Quick Play games run on the server (`Game` object): each play
 (`DE.viewFor`), moves are checked there, and bots take over drop-outs and idle players. Friend rooms stay
 player-hosted (P2P), now with checks that refuse a broken or forged game state.
 
+## Graphics (lab)
+
+`gfx.js` loads before `kit.js` and holds the shader work; everything is still made in code, with no image or model files.
+
+- **Shadows:** PCSS (sharp where things touch, softer with distance) replaces the PCFSoft filter in three's shader chunk.
+- **Ambient occlusion:** baked once per model in `GFX.occlude` (called by `KIT.bake(root, ao, floorY)`), plus contact shade under props.
+- **Surface detail:** `KIT.mat(..., { grain })` = clay, cloth, wood, rock, metal or none, from one shared noise picture.
+- **Skylines:** displaced ground (`LAND`, `rise`), fractal trees (`fractal`, `leafy`), cut-out leaves (`leafTex`, `cards`), carved
+  rock (`carve`). `EX` sets each place's haze, mirror, mist, light beams and undergrowth.
+- **Water:** `GFX.water` runs ripples and foam along a flow map. **Mirrors:** `GFX.Mirror`, for glossy tables and wet or polished ground.
+- **Particles** move in the shader (`GFX.points`). **Bloom** only picks up glowing surfaces, so white cards never glow.
+- **Speed:** phones draw one mirror, every other frame. If frames run slow while something moves, `GFX.pace` steps down: no mirrors, then a
+  slightly softer picture, then no bloom. Profile > Settings > Graphics has Auto, High and Basic (`de-gfx`).
+
 ## New in this round (lab)
 
 - **Board names:** a tag with each player's face and name floats by their properties. The in-game menu has a switch

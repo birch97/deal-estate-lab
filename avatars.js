@@ -317,7 +317,7 @@
 
   const at = i => LIST[((i | 0) % LIST.length + LIST.length) % LIST.length];
   function make(i) {
-    const def = at(i), a = def.build(); K.bake(a.g); const root = new T.Group();
+    const def = at(i), a = def.build(); K.bake(a.g, 2.2); const root = new T.Group();
     if (a.parts) Object.values(a.parts).forEach(o => { const r = o.userData.rest = new T.Vector3(); for (let q = o; q && q !== a.g; q = q.parent) r.add(q.position); }); // accessories anchor to the rest pose
     // pose: the body's pivot for emotes; props: emote props in the avatar's own space (not posed)
     const pose = new T.Group(); pose.add(a.g); root.add(pose);

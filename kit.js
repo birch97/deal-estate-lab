@@ -30,20 +30,18 @@
   }
 
   // ---------- materials ----------
-  // rim: a fresnel edge in the material's own color, so characters stand out from the dark city
-  function rim(s) {
-    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
-      { float rimF = pow( 1.0 - clamp( dot( normalize( vViewPosition ), normal ), 0.0, 1.0 ), 2.8 );
-        gl_FragColor.rgb += ( diffuseColor.rgb * 0.75 + vec3( .10, .13, .18 ) ) * rimF * 0.6; }`);
-  }
+  // what every kit surface gets on top of its color (gfx.js): fine grain by kind, baked corner shade, and a rim light,
+  // a fresnel edge in the material's own color, so characters stand out from the dark city
+  const hooks = {}, surf = (kind, rim) => hooks[kind + rim] || (hooks[kind + rim] = GFX.surface(kind, rim));
   const mats = new Map();
   const PRE = { gold: { color: '#ffc94d', metalness: 1, roughness: .24, envMapIntensity: 1.7 }, chrome: { color: '#dfe6ee', metalness: 1, roughness: .16, envMapIntensity: 1.7 }, steel: { color: '#8d98a6', metalness: .9, roughness: .38, envMapIntensity: 1.4 }, black: { color: '#17161c', roughness: .42 }, white: { color: '#fbfaf5', roughness: .5 }, dark: { color: '#2a2f3a', roughness: .5, metalness: .3 }, copper: { color: '#e08a55', metalness: 1, roughness: .28, envMapIntensity: 1.6 }, wood: { color: '#8a5630', roughness: .7 }, leather: { color: '#6b3f22', roughness: .62 } };
-  /** A shared material: a color or a preset name, plus options. o.glow = emissive strength in its own color, o.soft = cloth, o.gloss = lacquer, o.own = not shared (one model's own, freed with it), o.map etc. as in three.js. */
+  /** A shared material: a color or a preset name, plus options. o.glow = emissive strength in its own color, o.soft = cloth, o.gloss = lacquer, o.own = not shared (one model's own, freed with it), o.grain = clay | cloth | wood | rock | metal | none (guessed from the rest when left out), o.leaf = foliage cards, o.hook = its own shader hook (gfx.js), o.map etc. as in three.js. */
   function mat(c, o) {
-    const p = Object.assign({ roughness: .45, envMapIntensity: .75 }, PRE[c] || { color: c }, o || {}), own = p.own; delete p.own;
+    const p = Object.assign({ roughness: .45, envMapIntensity: .75 }, PRE[c] || { color: c }, o || {}), own = p.own, hook = p.hook, leaf = p.leaf; delete p.own; delete p.hook;
     const key = JSON.stringify(Object.keys(p).sort().map(k => [k, p[k] && p[k].isTexture ? p[k].uuid : p[k]]));
     if (!own && mats.has(key)) return mats.get(key);
-    let phys = false; const noRim = p.noRim; delete p.noRim;
+    let phys = false; const noRim = p.noRim; delete p.noRim; delete p.leaf;
+    const kind = p.grain || (c === 'wood' ? 'wood' : p.metalness > .5 ? 'metal' : p.flatShading ? 'rock' : p.soft || p.roughness >= .75 ? 'cloth' : p.gloss || p.opacity < 1 || p.map ? 'none' : 'clay'); delete p.grain;
     if (p.glow) { p.emissive = p.glowColor || p.color; p.emissiveIntensity = p.glow; if (p.map && !p.emissiveMap) { p.emissiveMap = p.map; p.emissive = '#ffffff'; } } delete p.glow; delete p.glowColor;
     if (p.soft) { p.roughness = .92; p.envMapIntensity = .3; } delete p.soft;
     if (p.gloss) { phys = true; p.clearcoat = 1; p.clearcoatRoughness = .12; } delete p.gloss;
@@ -51,10 +49,10 @@
     if (p.opacity != null && p.opacity < 1) p.transparent = true;
     p.envMap = env();
     const m = new (phys ? T.MeshPhysicalMaterial : T.MeshStandardMaterial)(p);
-    if (!noRim) m.onBeforeCompile = rim;
+    GFX.hook(m, hook || (leaf ? (leafHook || (leafHook = GFX.leaves())) : surf(kind, noRim ? 0 : 1)));
     if (!own) { m.userData.kit = 1; mats.set(key, m); } return m;
   }
-  const basics = new Map();
+  let leafHook = null; const basics = new Map();
   /** An unlit material: glowing things, painted signs. */
   function flat(c, o) {
     const p = Object.assign({ color: c }, o || {}); const key = JSON.stringify(Object.keys(p).map(k => [k, p[k] && p[k].isTexture ? p[k].uuid : p[k]]));
@@ -130,8 +128,8 @@
   }
   /** A group that moves on its own: bake() keeps it apart. */
   function dyn(p, x, y, z, extra) { const g = new T.Group(); g.position.set(x || 0, y || 0, z || 0); g.userData.dyn = 1; if (extra) Object.assign(g.userData, extra); if (p) p.add(g); return g; }
-  /** Joins still meshes that share a material, in a group and in every moving group inside it. */
-  function bake(root) {
+  /** Joins still meshes that share a material, in a group and in every moving group inside it. ao = also bake corner shade; it is the size surface grain is scaled to. */
+  function bake(root, ao, floorY) {
     root.updateMatrixWorld(true);
     const roots = [root]; root.traverse(o => { if (o !== root && o.userData.dyn && !o.isMesh) roots.push(o); });
     roots.forEach(R => {
@@ -139,18 +137,18 @@
       (function walk(o) { o.children.forEach(c => { if (c.userData.dyn || c.isInstancedMesh || c.isSprite || c.isPoints) return; if (c.isMesh && !Array.isArray(c.material) && !c.children.length) { const k = c.material.uuid + (c.castShadow ? 1 : 0) + c.renderOrder; (sets.get(k) || sets.set(k, []).get(k)).push(c); } walk(c); }); })(R);
       sets.forEach(list => {
         if (list.length < 2) return; let nv = 0, ni = 0; list.forEach(m => { const q = m.geometry; nv += q.attributes.position.count; ni += q.index ? q.index.count : q.attributes.position.count; });
-        const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), I = new Uint32Array(ni); let v0 = 0, i0 = 0; const m4 = new T.Matrix4(), n3 = new T.Matrix3(), v = new T.Vector3();
+        const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), I = new Uint32Array(ni), C = list[0].material.vertexColors ? new Float32Array(nv * 3).fill(1) : null; let v0 = 0, i0 = 0; const m4 = new T.Matrix4(), n3 = new T.Matrix3(), v = new T.Vector3();
         list.forEach(m => {
-          const q = m.geometry, p = q.attributes.position, n = q.attributes.normal, u = q.attributes.uv; m4.multiplyMatrices(inv, m.matrixWorld); n3.getNormalMatrix(m4); const flip = m4.determinant() < 0;
+          const q = m.geometry, p = q.attributes.position, n = q.attributes.normal, u = q.attributes.uv; if (C && q.attributes.color) C.set(q.attributes.color.array, v0 * 3); m4.multiplyMatrices(inv, m.matrixWorld); n3.getNormalMatrix(m4); const flip = m4.determinant() < 0;
           for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m4); P.set([v.x, v.y, v.z], (v0 + i) * 3); v.fromBufferAttribute(n, i).applyMatrix3(n3).normalize(); N.set([v.x, v.y, v.z], (v0 + i) * 3); if (u) { U[(v0 + i) * 2] = u.getX(i); U[(v0 + i) * 2 + 1] = u.getY(i); } }
           const c = q.index ? q.index.count : p.count; for (let i = 0; i < c; i++) { const j = flip ? i - i % 3 + [0, 2, 1][i % 3] : i; I[i0 + i] = v0 + (q.index ? q.index.getX(j) : j); } v0 += p.count; i0 += c;
         });
-        const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(P, 3)); geo.setAttribute('normal', new T.BufferAttribute(N, 3)); geo.setAttribute('uv', new T.BufferAttribute(U, 2)); geo.setIndex(new T.BufferAttribute(I, 1));
+        const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(P, 3)); geo.setAttribute('normal', new T.BufferAttribute(N, 3)); geo.setAttribute('uv', new T.BufferAttribute(U, 2)); if (C) geo.setAttribute('color', new T.BufferAttribute(C, 3)); geo.setIndex(new T.BufferAttribute(I, 1));
         const out = new T.Mesh(geo, list[0].material); out.castShadow = list[0].castShadow; out.receiveShadow = list[0].receiveShadow; out.renderOrder = list[0].renderOrder;
         list.forEach(m => { m.geometry.dispose(); m.parent.remove(m); }); R.add(out);
       });
     });
-    return root;
+    if (ao) GFX.occlude(root, ao, floorY); return root;
   }
   /** Many copies of one shape: list of [x, y, z, scale, rx, ry, rz, color]. */
   function many(p, geo, m, list, o) {
@@ -162,7 +160,7 @@
   function dispose(o) {
     o.traverse(m => {
       if (m.isInstancedMesh) m.dispose(); if (m.geometry && !m.isSprite) m.geometry.dispose();
-      (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach(x => { if (x.userData.kit) return; ['map', 'emissiveMap', 'roughnessMap'].forEach(k => { const t = x[k]; if (t && !(t.userData && t.userData.kit)) t.dispose(); }); x.dispose(); });
+      (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach(x => { if (x.userData.kit) return; ['map', 'emissiveMap', 'roughnessMap', 'gfxFlow'].forEach(k => { const t = x[k]; if (t && !(t.userData && t.userData.kit)) t.dispose(); }); x.dispose(); });
     });
   }
 

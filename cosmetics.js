@@ -103,7 +103,7 @@
       light: '#ffd29a',
     },
     {
-      id: 'table.pool', name: 'Pool Party', blurb: 'A swimming pool with a float and one very calm duck',
+      id: 'table.pool', mirror: .3, water: { foam: .8, crest: 1 }, name: 'Pool Party', blurb: 'A swimming pool with a float and one very calm duck',
       paint(g, S, c) {
         const r = rnd(9);
         const w = g.createRadialGradient(c, c, 0, c, c, c); w.addColorStop(0, '#3fd0e6'); w.addColorStop(1, '#1597c4'); g.fillStyle = w; g.fillRect(0, 0, S, S);
@@ -144,7 +144,7 @@
     const K = window.KIT, des = byId(id), grp = new T.Group(); grp.userData.id = des.id;
     const tex = cv => { const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = aniso || 4; return t; };
     const mat = o => {
-      const p = Object.assign({ own: 1, envMapIntensity: .6 }, o); ['tube', 'y', 'canvas', 'repeat', 'color', 'shape'].forEach(k => delete p[k]);
+      const p = Object.assign({ own: 1, envMapIntensity: .6 }, o); ['tube', 'y', 'canvas', 'repeat', 'color', 'shape'].forEach(k => delete p[k]); if (o === des.wood && !o.grain && !o.gloss && !(o.metalness > .3)) p.grain = o.roughness >= .4 || !o.roughness ? 'wood' : 'clay';
       if (o.canvas) { const t = tex(o.canvas()); t.wrapS = t.wrapT = T.RepeatWrapping; if (o.repeat) t.repeat.set(o.repeat[0], o.repeat[1]); p.map = t; }
       return K.mat(o.color || '#ffffff', p);
     };
@@ -156,14 +156,18 @@
     const ped = new T.Mesh(des.ped && des.ped.shape ? K.lathe(des.ped.shape, 48) : K.lathe([[2.7, -1.3], [2.7, -1.3], [2.62, -1.1], [1.7, -.8], [1.25, 0], [1.5, .9], [2.6, 1.3], [2.6, 1.3]], 48), des.ped ? mat(des.ped) : wood); ped.position.y = -1.9; grp.add(ped);
     const ro = des.rim, rim = new T.Mesh(new T.TorusGeometry(9.45, ro.tube || 0.12, 16, 160), mat(ro));
     rim.rotation.x = Math.PI / 2; rim.position.y = ro.y || 0; rim.castShadow = !!ro.tube && ro.tube > .3; grp.add(rim);
-    const fm = Object.assign({ map: tex(pg.canvas), roughness: .92, envMapIntensity: .25, noRim: 1, own: 1 }, des.felt || {}); if (gg) { fm.emissive = '#ffffff'; fm.emissiveMap = tex(gg.canvas); fm.emissiveIntensity = des.glow; }
+    // glossy tops mirror the room, wet ones move along a slow current, and cloth gets a weave (gfx.js)
+    const wet = des.water, shine = des.mirror, mir = shine ? new GFX.Mirror(0, GFX.small ? 2.4 : 2) : null;
+    const flow = wet ? GFX.flowMap(20, (x, z) => { const d = Math.hypot(x, z) || 1, s = Math.min(1, d / 5); return [-z / d * s * .8 - x / d * .25, x / d * s * .8 - z / d * .25, Math.max(0, (d - 8.4) / .9) * (wet.foam || 0)]; }, 64) : null;
+    const top3 = wet ? GFX.water({ flow, span: 20, scale: .11, speed: .16, wave: .16, paint: 1, bend: .005, foam: .7, crest: wet.crest, mirror: mir, k: shine || 0, blur: 1 }) : GFX.ground(shine ? { tone: .06, bump: .004, scale: .3, edge: 1, mirror: mir, k: shine, blur: 1.5 } : { tone: .2, bump: .012, scale: .55, edge: 1 });
+    const fm = Object.assign({ hook: top3, map: tex(pg.canvas), roughness: .92, envMapIntensity: .25, noRim: 1, own: 1 }, des.felt || {}); if (gg) { fm.emissive = '#ffffff'; fm.emissiveMap = tex(gg.canvas); fm.emissiveIntensity = des.glow; }
     const felt = new T.Mesh(new T.CircleGeometry(9.2, 96), K.mat('#ffffff', fm));
     felt.rotation.x = -Math.PI / 2; felt.position.y = 0.001; felt.receiveShadow = true; grp.add(felt);
     if (des.props) des.props(grp);
     const bobs = []; grp.traverse(o => { if (o.userData.bob) { o.userData.dyn = 1; o.userData.y0 = o.position.y; bobs.push(o); } });
-    K.bake(grp);
+    K.bake(grp); GFX.occlude(grp, 4, -99);
     return {
-      group: grp, light: des.light || '#ffb35c',
+      group: grp, light: des.light || '#ffb35c', mirror: mir ? { m: mir, hide: [felt] } : null,
       tick(t) { if (des.anim) des.anim(t, grp); if (des.spin) felt.rotation.z = -t * des.spin * .1; bobs.forEach((o, i) => { o.position.y = o.userData.y0 + Math.sin(t * 1.6 + i) * .05; o.rotation.z = Math.sin(t * 1.1 + i) * .06; }); },
     };
   }

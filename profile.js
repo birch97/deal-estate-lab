@@ -220,7 +220,8 @@
         ${tg('emoOthers', s.emoOthers, 'Show other players\u2019 emotes')}
         ${tg('invites', s.invites, 'Game invites from friends')}
         ${row({ act: 'blocked', t: 'Blocked players', v: String(s.blocked) })}</div>
-      <div class="pf-sec">Display</div><div class="pf-list">${tg('rmotion', s.rmotion, 'Reduce motion', 'always; when off, follows your device setting')}</div>
+      <div class="pf-sec">Display</div><div class="pf-list">${mini('gfx', [['auto', 'Auto'], ['high', 'High'], ['low', 'Basic']], s.gfx, 'Graphics', 'Auto eases off if this device slows down')}
+        ${tg('rmotion', s.rmotion, 'Reduce motion', 'always; when off, follows your device setting')}</div>
       <div class="pf-sec">Profile</div><div class="pf-list">
         ${row({ go: 'data', t: 'Stats &amp; data' })}
         ${row({ act: 'friends', t: 'Friends &amp; account', v: H.signedIn() ? 'Apple' : 'Sign in' })}
@@ -280,7 +281,7 @@
       if (d.tg === 'histBots') ls.set('de-hist-bots', on ? '1' : '0'); else H.setSetting(d.tg, on);
       b.setAttribute('aria-checked', on); return;
     }
-    if (d.mini) { H.setSetting(d.mini, +d.v); b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); return; }
+    if (d.mini) { H.setSetting(d.mini, d.mini === 'gfx' ? d.v : +d.v); b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); return; }
     switch (d.act) {
       case 'close': return close();
       case 'back': return back();

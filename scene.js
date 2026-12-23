@@ -200,7 +200,8 @@
       });
       // bank
       P.b.forEach((id, k) => {
-        const p = local(i, -2.9 + Math.min(k, 14) * 0.07, Rs + 0.6 + Math.min(k, 14) * 0.03).setY(0.01 + k * CT);
+        // fanned toward the player, never sideways, so a fat bank stays clear of the properties beside it
+        const p = local(i, -2.9, Rs + 0.45 + Math.min(k, 14) * 0.05).setY(0.01 + k * CT);
         tgt[id] = { p, q: qFor(yaw + jit(id, .1), true), hide: false, z: 'b' + i + '-' + k };
       });
       // sets
@@ -307,7 +308,7 @@
       if (!tags[i] || tags[i].key !== key) { dropTag(i); tags[i] = { key, sp: drawTag(P, col) }; scene.add(tags[i].sp); }
       // just inside the innermost card, so a tag never sits on the properties it names
       const inner = P.s.reduce((r, s, j) => Math.min(r, setSlot(j, P.s.length).r0 - (s.k.length + (s.h != null) + (s.t != null) - 1) * FAN - CH / 2), seatR() + 0.1);
-      tags[i].sp.position.copy(local(i, 0.3, Math.max(2.4, inner - 0.8))).setY(0.42);
+      tags[i].sp.position.copy(local(i, 0.3, Math.max(2.4, inner - 1.05))).setY(0.42);
     });
     Object.keys(tags).forEach(i => { if (!keep[i]) dropTag(i); });
   }

@@ -32,7 +32,8 @@ ok('the game server passes on every seat look', LO.KINDS.filter(K => K.wire).eve
 ok('a look saved before the new kinds existed still loads', (() => { store['de-loadout'] = JSON.stringify({ table: 'pizza', dice: 'gold', looks: [{ table: 'sushi', dice: 'ivory' }], look: 0 }); LO.restore(store['de-loadout']); LO.set('skyline', 'beach'); LO.useLook(0); return LO.get('table') === 'sushi' && LO.get('skyline') === 'beach' && LO.get('cardback') === 'default'; })());
 // taken out on request: these must stay gone, and a player who still has one equipped or saved goes back to the default
 const GONE = { hat: ['frost', 'hothead', 'roof', 'pineapple', 'deer', 'laurel', 'cone', 'bulb', 'cake'], face: ['vr', 'sleep'], neck: ['cans', 'camera', 'vip', 'floatie', 'donut'], back: ['mech', 'royal', 'sale', 'open'], dice: ['town', 'chip', 'denim', 'candy'],
-  table: ['marble', 'donut', 'haunt', 'circuit', 'chess', 'blueprint', 'metro'], skyline: ['chess', 'garden'] };
+  table: ['marble', 'donut', 'haunt', 'circuit', 'chess', 'blueprint', 'metro'], skyline: ['chess', 'garden'],
+  cardback: ['blueprint', 'gingham', 'dragon', 'bubblegum', 'camo', 'zebra', 'eightball', 'vinyl', 'lava'] };
 ok('removed items are gone from the Locker', Object.keys(GONE).every(k => GONE[k].every(id => !LO.valid(k, id))));
 ok('a player who had a removed item on gets the default instead, and so does a saved look', Object.keys(GONE).every(k => GONE[k].every(id => { LO.restore(JSON.stringify({ [k]: id, looks: [{ [k]: id }], look: 0 })); const a = LO.get(k); LO.useLook(0); return a === LO.DEF[k] && LO.get(k) === LO.DEF[k]; })));
 console.log(bad ? bad + ' catalog checks failed' : 'All catalog checks passed: ' + total + ' looks');

@@ -64,7 +64,7 @@
   function dynless(p, x, z, a, b, y) { const q = new T.Group(); q.position.set(x, 0, z); q.rotation.set(a || 0, y || 0, b || 0); p.add(q); return q; }
   const byId = Object.create(null); L.forEach(b => { byId[b.id] = b; });
   /** One house or hotel, standing on y = 0. Free it with KIT.dispose. */
-  function make(id, hotel) { const b = byId[id] || byId.default, g = new T.Group(); b[hotel ? 'H' : 'h'](g); K.bake(g); return g; }
+  function make(id, hotel) { const b = byId[id] || byId.default, g = new T.Group(); b[hotel ? 'H' : 'h'](g); K.bake(g, .55); return g; }
   // a `prop` is not in the Locker: it only stands in the skylines (skylines.js)
   window.BUILDINGS = { LIST: L.filter(b => !b.prop).map(b => ({ id: b.id, name: b.name, blurb: b.blurb })), make, has: id => !!byId[id] && !byId[id].prop };
 })();

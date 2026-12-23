@@ -262,7 +262,7 @@
     g.traverse(o => { if (o.userData.acc) o.visible = !byId(o.userData.acc, fit[o.userData.acc]); });
     if (A) ACC.forEach(slot => {
       const it = byId(slot, fit[slot]), a = A[slot]; if (!it || !a) return;
-      const o = slot === 'neck' ? it.build({ dip: a.dip, pend: a.pend, lean: a.lean }) : it.build(); K.bake(o);
+      const o = slot === 'neck' ? it.build({ dip: a.dip, pend: a.pend, lean: a.lean }) : it.build(); K.bake(o, 1.6, -99);
       const p = parts[slot] || g, rest = p === g ? new T.Vector3() : (p.userData.rest || p.position), sz = slot === 'hat' ? a.w : slot === 'neck' ? a.r : a.s;
       o.position.set(-rest.x, a.y - rest.y, a.z - rest.z); o.scale.setScalar(sz);
       o.rotation.x = slot === 'hat' ? a.tilt : slot === 'neck' ? a.dip : 0;

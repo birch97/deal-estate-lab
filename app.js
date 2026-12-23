@@ -1190,12 +1190,13 @@
       info: () => showInfo(),
       rules: () => showRules(),
       version: () => 'Deal Estate' + ((window.DE_CONFIG || {}).lab ? ' Lab' : '') + ' \u00b7 ' + ((document.querySelector('script[src*="app.js"]') || {}).src || '').replace(/.*v=/, ''),
-      settings: () => ({ botLv, botN, snd: SND.on, chatPop: CHAT.pops, blocked: CHAT.blockedNames.size, ...PREF }),
+      settings: () => ({ botLv, botN, snd: SND.on, chatPop: CHAT.pops, blocked: CHAT.blockedNames.size, gfx: GFX.mode, ...PREF }),
       setSetting: (k, v) => {
         if (k === 'botLv') { botLv = v; ls.set('de-lv', v); redrawPractice(); }
         else if (k === 'botN') { botN = v; ls.set('de-bots', v); redrawPractice(); }
         else if (k === 'snd') { SND.on = !!v; ls.set('de-snd', v ? '1' : '0'); const b = $('#bSnd'); if (b) b.setAttribute('aria-checked', SND.on); SND.ensure(); }
         else if (k === 'chatPop') { CHAT.pops = !!v; ls.set('de-chatpop', v ? '1' : '0'); const b = $('#bChatOn'); if (b) b.setAttribute('aria-checked', CHAT.pops); }
+        else if (k === 'gfx') { GFX.setMode(v); if (SCENE.wake) SCENE.wake(); }
         else if (k in PREF) { PREF[k] = !!v; ls.set({ confirmEnd: 'de-confirm-end', emoOthers: 'de-emo-others', invites: 'de-invites', rmotion: 'de-rmotion' }[k], v ? '1' : '0'); if (k === 'rmotion') applyMotion(); }
       },
       blocked: async () => {

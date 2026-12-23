@@ -8,7 +8,8 @@ export const USED = ['ACESFilmicToneMapping', 'AdditiveBlending', 'BackSide', 'B
   'Group', 'HemisphereLight', 'IcosahedronGeometry', 'InstancedMesh', 'LatheGeometry', 'Matrix3', 'Matrix4', 'Mesh', 'MeshBasicMaterial', 'MeshPhysicalMaterial', 'MeshStandardMaterial', 'NearestFilter', 'Object3D', 'OctahedronGeometry',
   'PCFSoftShadowMap', 'PMREMGenerator', 'Path', 'PerspectiveCamera', 'PlaneGeometry', 'PointLight', 'Points', 'PointsMaterial', 'Quaternion', 'RepeatWrapping',
   'RingGeometry', 'SRGBColorSpace', 'Scene', 'Shape', 'ShapeGeometry', 'SphereGeometry', 'Sprite', 'SpriteMaterial', 'TorusGeometry', 'TubeGeometry', 'Vector2',
-  'Vector3', 'WebGLRenderTarget', 'WebGLRenderer', 'MathUtils', 'REVISION'];
+  'Vector3', 'WebGLRenderTarget', 'WebGLRenderer', 'Vector4', 'ShaderChunk', 'ShaderLib', 'ShaderMaterial', 'OrthographicCamera', 'LinearFilter', 'LinearMipmapLinearFilter', 'NormalBlending',
+  'MathUtils', 'REVISION'];
 if (process.argv[1] && process.argv[1].endsWith('build-three.mjs')) {
   const { build } = await import('esbuild');
   const r = await build({

@@ -5,7 +5,7 @@
   const T = window.THREE;
   const CW = 1.0, CH = 1.4, CT = 0.012;
   const V3 = (x, y, z) => new T.Vector3(x, y, z);
-  let R, scene, cam, clock, root, cardMeshes = [], felt, coin, ringPool = {}, bld = {}, labels = [], fx = [];
+  let R, scene, cam, clock, root, cardG, dustP = null, cardMeshes = [], felt, coin, ringPool = {}, bld = {}, labels = [], fx = [];
   let st = null, me = 0, N = 2; const avs = {}; const AVR = 10.75;
   const camS = { az: Math.PI / 2, pol: 0.95, rad: 16, tg: V3(0, 0, 0) };
   const camD = { az: Math.PI / 2, pol: 0.95, rad: 16, tg: V3(0, 0, 0) };
@@ -29,23 +29,26 @@
     const want = TABLES.byId(id || 'default').id; if (want === tableId) return;
     let t; try { t = TABLES.build(want, R.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('table', e); if (want !== 'table.default') return setTable('default'); return; }
     if (tableObj) { scene.remove(tableObj.group); KIT.dispose(tableObj.group); }
-    tableObj = t; tableId = want; scene.add(t.group);
+    tableObj = t; tableId = want; scene.add(t.group); mirrors();
     if (warmLight) warmLight.color.set(t.light);
   }
+  // the glossy table top reflects first, then wet or polished ground (gfx.js); cards lie flat, so mirrors skip them
+  function mirrors() { GFX.setMirrors(R, [tableObj && tableObj.mirror, sky && sky.mirror].filter(Boolean)); }
+  const noMirror = () => [cardG, ...labels, ...Object.values(tags).map(t => t.sp), ...fx, dustP].filter(Boolean);
   /** Swap the world around the table (skylines.js): sky, ground, props, weather and light. */
   function setSkyline(id) {
     if (!scene) return; const want = SKYLINES.has(id) ? id : 'default'; if (want === skyId) return;
     let n; try { n = SKYLINES.build(want, small); } catch (e) { console.warn('skyline', e); if (want !== 'default') return setSkyline('default'); return; }
     if (sky) { scene.remove(sky.group); KIT.dispose(sky.group); }
     sky = n; skyId = want; scene.add(n.group); scene.fog = n.fog; scene.background.set(n.fog.color);
-    hemi.color.set(n.hemi[0]); hemi.groundColor.set(n.hemi[1]); hemi.intensity = n.hemi[2]; keyL.color.set(n.key[0]); keyL.intensity = n.key[1];
+    GFX.air(n.air); mirrors(); hemi.color.set(n.hemi[0]); hemi.groundColor.set(n.hemi[1]); hemi.intensity = n.hemi[2]; keyL.color.set(n.key[0]); keyL.intensity = n.key[1];
   }
   let small = false;
   function init(el) {
     const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
     small = mobile;
     R = new T.WebGLRenderer({ antialias: !mobile || devicePixelRatio < 2, powerPreference: mobile ? 'default' : 'high-performance' });
-    R.setPixelRatio(Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2));
+    R.setPixelRatio(GFX.dpr());
     R.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); if (window.onDEContextLost) window.onDEContextLost(); });
     R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
     R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
@@ -54,11 +57,11 @@
     scene.background = new T.Color('#0b2230');
     cam = new T.PerspectiveCamera(42, 1, 0.1, 400);
     clock = new T.Clock();
-    root = new T.Group(); scene.add(root);
+    root = new T.Group(); scene.add(root); cardG = new T.Group(); root.add(cardG);
 
     hemi = new T.HemisphereLight('#bcd2ff', '#20140c', 0.55); scene.add(hemi);
     const key = new T.DirectionalLight('#fff1d6', 1.6); key.position.set(6, 18, 8); key.castShadow = true;
-    key.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048); Object.assign(key.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 50 }); key.shadow.bias = -0.0004;
+    key.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048); Object.assign(key.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 50 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03;
     scene.add(key); keyL = key;
     const warm = new T.PointLight('#ffb35c', 30, 30, 2); warm.position.set(0, 7, 0); scene.add(warm);
 
@@ -66,7 +69,7 @@
     warmLight = warm; setTable('default'); setSkyline('default');
 
     // cards
-    const geo = new T.BoxGeometry(CW, CH, CT);
+    const geo = new T.BoxGeometry(CW, CH, CT); geo.clearGroups(); geo.addGroup(0, 24, 0); geo.addGroup(24, 6, 4); geo.addGroup(30, 6, 5);   // the four edges in one draw, not four
     edgeMat = new T.MeshStandardMaterial({ color: '#efe8d8', roughness: .6 });
     D.forEach(d => {
       const k = window.ART.keyOf(d.id);
@@ -75,12 +78,14 @@
       m.castShadow = true; m.receiveShadow = true;
       m.position.set(-1.1, 0.1 + d.id * CT, 0); m.quaternion.copy(qFor(0, false));
       m.userData = { key: '', tw: null, hide: false, skin: '' };
-      cardMeshes.push(m); root.add(m); skin(d.id, 'default', 'default');
+      cardMeshes.push(m); cardG.add(m); skin(d.id, 'default', 'default');
     });
 
     // turn coin
     coin = new T.Mesh(new T.CylinderGeometry(.45, .45, .1, 40), new T.MeshStandardMaterial({ color: '#f4c860', metalness: .45, roughness: .3, emissive: '#b07a12', emissiveIntensity: .55 }));
     coin.castShadow = true; coin.position.set(0, 1.5, 6); scene.add(coin);
+    // dust hanging in the lamp light over the table
+    dustP = GFX.points(scene, { n: mobile ? 36 : 70, seed: 5, place: r => { const a = r() * 6.283, d = Math.sqrt(r()) * 8.5; return [Math.cos(a) * d, Math.sin(a) * d]; }, y0: .5, h: 6.5, v: .12, sway: .7, size: .055, tex: GFX.puffTex(), cols: ['#ffe6b8', '#ffffff'], op: .55, add: 1, twinkle: .8, near: [5, 9] });
 
     // input
     // Each finger keeps its own last position, so lifting one finger of a pinch never makes the view jump,
@@ -118,7 +123,7 @@
     cvs.addEventListener('wheel', e => { e.preventDefault(); takeOver(); const k = e.deltaMode === 1 ? 16 : 1; camD.rad = clamp(camD.rad * Math.exp(clamp(e.deltaY * k, -80, 80) * 0.003), 7, radMax()); }, { passive: false });
 
     const ro = new ResizeObserver(resize); ro.observe(el); resize();
-    function resize() { const w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight; vw = w; vh = h; hudIn.next = 0; R.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+    function resize() { const w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight; vw = w; vh = h; hudIn.next = 0; GFX.resize(R, w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
     R.setAnimationLoop(frame);
   }
   // a card wears its holder's back and finish (cards.js); the deck wears the host's back
@@ -381,7 +386,7 @@
     // While the Quick Play card is up, stop drawing the table (after a moment for cards to settle) so the GPU is free
     // for the spinner: on iPhone the full-screen 3D render was what made the wheel stutter.
     if (paused || (qpHold && t >= qpHoldAt)) return;
-    if (tableObj) tableObj.tick(t); if (sky) sky.tick(reduce ? 2 : t); FINISH.tick(reduce ? 2 : t);
+    GFX.pace(now, !quiet); GFX.time(reduce ? 2 : t); if (tableObj) tableObj.tick(t); if (sky) sky.tick(reduce ? 2 : t); FINISH.tick(reduce ? 2 : t);
     for (let i = cels.length - 1; i >= 0; i--) if (cels[i].update(dt) === false) cels.splice(i, 1);
     // card tweens
     cardMeshes.forEach(m => {
@@ -457,7 +462,7 @@
     // aim the lens at the middle of the uncovered part of the screen, not behind the hand
     const off = (hudIn.bot - hudIn.top) / 2;
     if (Math.abs(off) > 0.5) cam.setViewOffset(vw, vh, 0, off, vw, vh); else if (cam.view && cam.view.enabled) cam.clearViewOffset();
-    R.render(scene, cam);
+    GFX.render(R, scene, cam, GFX.tier < 1 ? noMirror() : []);
     const camMoving = Object.values(camV).some(v => Math.abs(v) > 0.002);
     quiet = idle && !camMoving && !fx.length && !cels.length && !spin && !held && !Object.keys(dice).length && !cardMeshes.some(m => m.userData.tw);
   }

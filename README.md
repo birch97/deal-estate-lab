@@ -48,6 +48,8 @@ player-hosted (P2P), now with checks that refuse a broken or forged game state.
 
 ## New in this round (lab)
 
+- **Board names:** a tag with each player's face and name floats by their properties. The in-game menu has a switch
+  for it. The version from before this is kept on the `backup/lab-before-board-names` branch.
 - **Guided first game:** the first practice game offers "Play with tips"; How to play (Profile, or the in-game menu) has a button for it too.
 - **Practice selector:** Practice vs bots on the title screen opens a table where you seat 1 to 4 bots and pick the
   difficulty; the bots shown are the ones you play. **Play** on the title card starts at once with your last choices.

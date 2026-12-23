@@ -1304,6 +1304,9 @@
     $('#status').onclick = e => { const b = e.target.closest('[data-afk]'); if (b) { b.disabled = true; askAfk(b.dataset.afk); } };
     $('#bRules').onclick = showRules; $('#bLog').onclick = showHistory;
     const cam = $('#bCam'); cam.setAttribute('aria-checked', SCENE.auto !== false); cam.onclick = () => { const v = !SCENE.auto; SCENE.setAuto(v); cam.setAttribute('aria-checked', v); toast(v ? 'Camera follows the action' : 'Camera is yours: drag to orbit, scroll to zoom'); };
+    const tg = $('#bTags'), showTags = v => { SCENE.setTags(v); tg.setAttribute('aria-checked', v); };
+    showTags(ls.get('de-boardtags') !== '0');
+    tg.onclick = () => { const v = tg.getAttribute('aria-checked') !== 'true'; ls.set('de-boardtags', v ? '1' : '0'); showTags(v); };
     const snd = $('#bSnd'); snd.setAttribute('aria-checked', SND.on); snd.onclick = () => { SND.on = !SND.on; ls.set('de-snd', SND.on ? '1' : '0'); snd.setAttribute('aria-checked', SND.on); SND.ensure(); SND.play('tap'); };
     $('#win').onclick = async e => {
       const id = e.target.id;
@@ -1772,7 +1775,7 @@
     try { SCENE.init($('#stage')); }
     catch (e) {
       console.warn('3D unavailable', e);
-      window.SCENE = { layout() { }, focus() { }, setFocus() { }, setAuto() { }, burst() { }, coins() { }, react() { }, rollDie() { }, clearDice() { }, setMenu() { }, celebrate() { }, auto: false };
+      window.SCENE = { layout() { }, focus() { }, setFocus() { }, setAuto() { }, setTags() { }, burst() { }, coins() { }, react() { }, rollDie() { }, clearDice() { }, setMenu() { }, celebrate() { }, auto: false };
       document.body.style.background = 'radial-gradient(circle at 50% 40%,#1f7a52,#0b2230)';
     }
     $('#loading').remove();

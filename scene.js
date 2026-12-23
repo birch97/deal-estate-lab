@@ -281,7 +281,38 @@
       const sp = new T.Sprite(new T.SpriteMaterial({ map: t, depthWrite: false, transparent: true }));
       sp.userData.active = active; sp.scale.set(2.6, 0.65, 1); sp.position.copy(local(i, 0, AVR)).setY(3.05); scene.add(sp); labels.push(sp);
     });
+    syncTags(S);
   }
+
+  // Board tags: a face and name floating at the inner edge of each player's properties, so it is clear whose board is
+  // whose while looking around the table (the name badge is over the avatar's head, often out of view).
+  const tags = {}, faces = {}; let tagsOn = true;
+  function drawTag(P, col) {
+    const c = document.createElement('canvas'), g = c.getContext('2d'), font = '76px "Lilita One"'; c.height = 160;
+    g.font = font; c.width = Math.ceil(clamp(g.measureText(P.n).width, 90, 560) + 214);
+    g.beginPath(); g.roundRect(8, 8, c.width - 16, 144, 72); g.fillStyle = 'rgba(6,20,28,.94)'; g.fill(); g.lineWidth = 12; g.strokeStyle = col; g.stroke();
+    g.beginPath(); g.arc(82, 80, 56, 0, 7); g.fillStyle = '#1c3a48'; g.fill();
+    g.font = font; g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(P.n, 158, 84, 560);
+    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace;
+    const im = faces[P.av | 0] || (faces[P.av | 0] = Object.assign(new Image(), { src: window.AV ? AV.thumb(P.av | 0) : '' }));
+    const face = () => { if (!im.naturalWidth) return; g.save(); g.beginPath(); g.arc(82, 80, 56, 0, 7); g.clip(); g.drawImage(im, 24, 22, 116, 116); g.restore(); t.needsUpdate = true; quiet = false; };
+    if (im.complete) face(); else im.addEventListener('load', face, { once: true });
+    const sp = new T.Sprite(new T.SpriteMaterial({ map: t, depthWrite: false, transparent: true })); sp.scale.set(0.7 * c.width / 160, 0.7, 1);
+    return sp;
+  }
+  function syncTags(S) {
+    const keep = {};
+    if (tagsOn && S && (S.ph === 'play' || S.ph === 'over')) S.p.forEach((P, i) => {
+      const col = COLORS.css(P.hu), key = [P.n, P.av | 0, col].join('|'); keep[i] = 1;
+      if (!tags[i] || tags[i].key !== key) { dropTag(i); tags[i] = { key, sp: drawTag(P, col) }; scene.add(tags[i].sp); }
+      // just inside the innermost card, so a tag never sits on the properties it names
+      const inner = P.s.reduce((r, s, j) => Math.min(r, setSlot(j, P.s.length).r0 - (s.k.length + (s.h != null) + (s.t != null) - 1) * FAN - CH / 2), seatR() + 0.1);
+      tags[i].sp.position.copy(local(i, 0.3, Math.max(2.4, inner - 0.8))).setY(0.42);
+    });
+    Object.keys(tags).forEach(i => { if (!keep[i]) dropTag(i); });
+  }
+  function dropTag(i) { const t = tags[i]; if (!t) return; scene.remove(t.sp); t.sp.material.map.dispose(); t.sp.material.dispose(); delete tags[i]; }
+  function setTags(v) { tagsOn = !!v; if (scene) syncTags(st); quiet = false; }
 
   function wantFocus(pi) { if (pi !== focusWant) { focusWant = pi; focusWantAt = clock ? clock.elapsedTime : 0; } }
   function focus(pi, kind) {
@@ -477,5 +508,5 @@
   function react(pi, k) { const A = avs[pi]; if (A) A.a.react(k, clock.elapsedTime, st && st.p && st.p[pi] && st.p[pi].rx); }
   function emote(pi, id) { const A = avs[pi]; return !!(A && A.a.emote && A.a.emote(id, clock.elapsedTime)); }
   function renderer() { return R; }
-  window.SCENE = { renderer, react, emote, celebrate, setTable, setSkyline, setPaused(v) { paused = !!v; if (!v) lastT = -1; }, setQpHold(v) { v = !!v; if (v === qpHold) return; qpHold = v; qpHoldAt = (clock ? clock.elapsedTime : 0) + 0.9; if (!v) lastT = -1; }, get tableId() { return tableId; }, rollDie, clearDice, swapCards, wake() { quiet = false; }, setMenu(v) { menu = v; }, init, layout, focus, setFocus, setAuto, burst, coins, get auto() { return auto; } };
+  window.SCENE = { renderer, react, emote, celebrate, setTable, setSkyline, setPaused(v) { paused = !!v; if (!v) lastT = -1; }, setQpHold(v) { v = !!v; if (v === qpHold) return; qpHold = v; qpHoldAt = (clock ? clock.elapsedTime : 0) + 0.9; if (!v) lastT = -1; }, get tableId() { return tableId; }, rollDie, clearDice, swapCards, wake() { quiet = false; }, setMenu(v) { menu = v; }, init, layout, focus, setFocus, setAuto, setTags, burst, coins, get auto() { return auto; } };
 })();
